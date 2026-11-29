@@ -17,7 +17,7 @@ internal sealed record Choices(bool HudFollowView = false, bool ModernInterface 
     bool SkipIntro = false, bool ForceFeedbackOverride = false, int ForceFeedbackStrength = 100, int ForceFeedbackWeight = 100,
     int ForceFeedbackVibration = 100, string GraphicsQuality = "", string VrMsaa = GraphicsCatalog.GameSettings,
     bool DiagnosticLogging = false, bool PerformanceDisplay = false, bool ClassicColor = false,
-    string TextureFiltering = TextureFilters.Sharp, bool NightCockpitLight = true, string TimeOfDay = "day",
+    string TextureFiltering = TextureFilters.Sharp, string CockpitLight = CockpitLights.Night, string TimeOfDay = "day",
     bool LauncherDifficulty = false, string Transmission = "automatic", bool Abs = true, bool TractionControl = true,
     bool StabilityControl = false, bool CorneringAssist = false, bool SteeringAssist = false, bool FullDamage = true,
     int AiDifficulty = 2, int Flashbacks = 5,
@@ -34,6 +34,16 @@ internal sealed record Choices(bool HudFollowView = false, bool ModernInterface 
 
     // The bridge's -gasvrhudparts mask: 1 entire HUD, 2 dial, 4 minimap, 8 counters, 16 position info.
     internal int HudParts => (HudShow ? 1 : 0) | (HudDial ? 2 : 0) | (HudMinimap ? 4 : 0) | (HudCounters ? 8 : 0) | (HudPositions ? 16 : 0);
+}
+
+// Graphics -> VR rendering -> Cockpit light (bridge/cockpit_light.cpp, -gasvrnightcockpit): the game's
+// helmet-camera cut that draws the car interior black where little light reaches it, eased.
+internal static class CockpitLights
+{
+    public const string Off = "off", Night = "night", Always = "day-and-night";
+    public static readonly string[] Ids = [Off, Night, Always];
+    public static readonly (string Id, string Label)[] Labels = [(Off, "Off (the game's own)"), (Night, "Night races"), (Always, "Day and night races")];
+    public static string? Argument(string id) => id switch { Night => "-gasvrnightcockpit=1", Always => "-gasvrnightcockpit=2", _ => null };
 }
 
 // Graphics -> VR rendering -> Texture filtering (bridge/texture_filtering.cpp, -gasvrtexturefilter).
@@ -113,6 +123,11 @@ internal static class LauncherSettings
         if (node is JsonValue value && value.TryGetValue(out string? text) && valid(text)) return text;
         throw new JsonException(key + " has an unsupported value in " + fileName);
     }
+
+    // cockpitLight; settings from 0.2.8 and earlier have the nightCockpitLight flag.
+    private static string ReadCockpitLight(JsonObject document, string fileName) => document.ContainsKey("cockpitLight")
+        ? ReadText(document, "cockpitLight", CockpitLights.Night, CockpitLights.Ids.Contains, fileName)
+        : ReadFlag(document, "nightCockpitLight", true, fileName) ? CockpitLights.Night : CockpitLights.Off;
 
     private static int ReadCount(JsonObject document, string key, int fallback, int maximum, string fileName)
     {
@@ -201,7 +216,7 @@ internal static class LauncherSettings
             ReadFlag(document, "diagnosticLogging", false, fileName), ReadFlag(document, "performanceDisplay", false, fileName),
             ReadFlag(document, "classicColor", false, fileName),
             ReadText(document, "textureFiltering", TextureFilters.Sharp, TextureFilters.Ids.Contains, fileName),
-            ReadFlag(document, "nightCockpitLight", true, fileName),
+            ReadCockpitLight(document, fileName),
             ReadText(document, "timeOfDay", "day", RaceSession.Times.Contains, fileName),
             ReadFlag(document, "launcherDifficulty", false, fileName),
             ReadText(document, "transmission", "automatic", Difficulty.ValidTransmission, fileName),
@@ -277,7 +292,9 @@ internal static class LauncherSettings
         document["classicColor"] = choices.ClassicColor;
         if (!TextureFilters.Ids.Contains(choices.TextureFiltering)) throw new ArgumentException("Unsupported texture filtering.");
         document["textureFiltering"] = choices.TextureFiltering;
-        document["nightCockpitLight"] = choices.NightCockpitLight;
+        if (!CockpitLights.Ids.Contains(choices.CockpitLight)) throw new ArgumentException("Unsupported cockpit light.");
+        document["cockpitLight"] = choices.CockpitLight;
+        document["nightCockpitLight"] = choices.CockpitLight != CockpitLights.Off; // read by 0.2.8 and earlier
         if (!GraphicsCatalog.ValidMsaa(choices.DesktopMsaa) || !GraphicsCatalog.ValidDisplay(choices.DesktopDisplay)) throw new ArgumentException("Unsupported desktop graphics setting.");
         document["desktopVSync"] = choices.DesktopVSync;
         document["desktopMsaa"] = choices.DesktopMsaa;

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.9
+
+- **Cockpit light by day.** Graphics → VR rendering → **Cockpit light** is now a choice: Off, Night races (the default, as before) or **Day and night races**, which by day keeps the parts of the cockpit in shade visible instead of pure black while sunlit parts look as before.
+- **Smaller data folder.** The launcher now removes session logs older than 30 days (the 20 newest always stay) and downloaded update installers once they are installed. Settings, profiles and the cockpit texture pack are not touched.
+
 ## 0.2.8
 
 - **Modified copies of the game, untested.** Patched or repackaged copies of the Steam or 2014 game are now allowed to try VR, with a warning that they weren't tested. Career profiles still need the unmodified Steam version.

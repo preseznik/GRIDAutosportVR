@@ -87,7 +87,7 @@ struct ID3D11Device;
 void AutosportConfigureCockpitTextures(ID3D11Device* device, const wchar_t* sessionFolder, const wchar_t* gameFolder);
 // Test only: -gasvrcockpitprobe=N[,SCALE,SHIFT] logs the cockpit's lighting shaders and values (cockpit_light_probe.cpp).
 void AutosportConfigureCockpitLightProbe(ID3D11Device* device, const wchar_t* sessionFolder);
-// Cockpit light at night (cockpit_light.cpp): -gasvrnightcockpit=1.
+// Cockpit light (cockpit_light.cpp): -gasvrnightcockpit=1 at night, =2 by day as well.
 void AutosportConfigureCockpitLight(ID3D11Device* device);
 // Launcher force feedback (force_feedback.cpp): -gasvrffb=STRENGTH,WEIGHT,VIBRATION, from DllMain.
 void AutosportConfigureForceFeedback(const BYTE* image, const wchar_t* commandLine);

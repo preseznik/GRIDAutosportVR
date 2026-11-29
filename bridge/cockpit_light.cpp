@@ -1,11 +1,14 @@
-// Cockpit light at night (-gasvrnightcockpit=1, launcher Graphics -> VR rendering -> Cockpit light
-// at night). The game's car interior shaders end their lighting with a helmet-camera contrast step,
+// Cockpit light (launcher Graphics -> VR rendering -> Cockpit light): -gasvrnightcockpit=1 at night,
+// =2 by day as well. The game's car interior shaders end their lighting with a helmet-camera contrast step,
 // max(0, light * scale + shift) with helmetCamInteriorTweaks.zw (each track's lighting file:
 // helmetCamScaleInteriorBrightness 1.2 or 1.5, helmetCamShiftInteriorBrightness -0.85). By day
 // the sun lifts most of the cabin over that cut; at night almost nothing is, so the dashboard,
 // steering wheel, driver and seats are drawn pure black. At night, while the player drives in a
 // race, the interior draws that carry this cut get a copy of their constants with scale 1 and a
 // small fill instead: the cabin keeps the night scene's own light and shading, a little lifted.
+// By day (=2) the cut is eased instead of removed: a gentler scale and shift that give the same
+// result as the game's at full sunlight (light 1.5), so sunlit parts look as before while parts in
+// shade keep their detail instead of turning black. -gasvrcockpitday=SCALE,SHIFT (tests) sets them.
 // Night is the track lighting's EnvmapExposure (PerFrameConstantBuffer
 // backlightColourAndEnvmapExposure.w): 0.6 or 0.65 on every night track, 1.4 or more by day.
 //
@@ -39,6 +42,8 @@ using UnmapFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Resource*, 
 using UpdateFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Resource*, UINT, const D3D11_BOX*, const void*, UINT, UINT);
 
 constexpr float nightScale = 1.0f, nightFill = 0.12f, nightExposure = 1.0f;
+float dayScale = 1.2f, dayShift = -0.4f;
+bool byDay;
 
 struct Table { SetPsFn setPs; DrawIndexedFn drawIndexed; DrawIndexedInstancedFn drawIndexedInstanced; MapFn map; UnmapFn unmap; UpdateFn update; };
 // An interior shader: where its tweaks and the envmap exposure are (slot, byte offset).
@@ -223,13 +228,15 @@ ID3D11Buffer* adjust(ID3D11DeviceContext* context, UINT& slot) {
                     float exposure;
                     std::memcpy(&exposure, kept->second.data() + interior.exposureOffset, 4);
                     const int now = exposure < nightExposure ? 1 : 0;
-                    if (night.exchange(now) != now) AutosportLog("Cockpit light: %s (envmap exposure %.2f)", now ? "night, the cockpit is lit" : "day, the game's own cockpit light", exposure);
+                    if (night.exchange(now) != now)
+                        AutosportLog("Cockpit light: %s (envmap exposure %.2f)", now ? "night, the cockpit is lit" : byDay ? "day, the cockpit's shade is eased" : "day, the game's own cockpit light", exposure);
                 }
                 frame->Release();
             }
         }
         auto kept = contents.find({context, game});
-        if (night.load() == 1 && kept != contents.end() && interior.tweakOffset + 16 <= kept->second.size()) {
+        const int when = night.load();
+        if ((when == 1 || (when == 0 && byDay)) && kept != contents.end() && interior.tweakOffset + 16 <= kept->second.size()) {
             const float* tweaks = reinterpret_cast<const float*>(kept->second.data() + interior.tweakOffset);
             // Only the helmet camera's cut (a scale above 1 and a negative shift).
             if (tweaks[2] > 1.0f && tweaks[3] < 0.0f) data = kept->second;
@@ -238,8 +245,9 @@ ID3D11Buffer* adjust(ID3D11DeviceContext* context, UINT& slot) {
     if (data.empty()) { game->Release(); return nullptr; }
     float* tweaks = reinterpret_cast<float*>(data.data() + interior.tweakOffset);
     const float gameScale = tweaks[2], gameShift = tweaks[3];
-    tweaks[2] = nightScale;
-    tweaks[3] = nightFill;
+    const bool atNight = night.load() == 1;
+    tweaks[2] = atNight ? nightScale : dayScale;
+    tweaks[3] = atNight ? nightFill : dayShift;
     ID3D11Device* device = nullptr;
     context->GetDevice(&device);
     ID3D11Buffer* copy = nullptr;
@@ -316,7 +324,13 @@ HRESULT STDMETHODCALLTYPE createDeferred(ID3D11Device* device, UINT flags, ID3D1
 } // namespace
 
 void AutosportConfigureCockpitLight(ID3D11Device* device) {
-    if (!device || stockCreatePs || !wcsstr(GetCommandLineW(), L" -gasvrnightcockpit=1")) return;
+    const wchar_t* line = GetCommandLineW();
+    byDay = wcsstr(line, L" -gasvrnightcockpit=2") != nullptr;
+    if (!device || stockCreatePs || (!byDay && !wcsstr(line, L" -gasvrnightcockpit=1"))) return;
+    if (const wchar_t* day = wcsstr(line, L" -gasvrcockpitday=")) {
+        float scale = 0, shift = 0;
+        if (swscanf_s(day + 18, L"%f,%f", &scale, &shift) == 2 && scale > 0 && scale <= 4 && shift >= -2 && shift <= 1) { dayScale = scale; dayShift = shift; }
+    }
     ID3D11DeviceContext* context = nullptr;
     device->GetImmediateContext(&context);
     if (!context) return;
@@ -326,4 +340,5 @@ void AutosportConfigureCockpitLight(ID3D11Device* device) {
     hookContext(context);
     context->Release();
     AutosportLog("Cockpit light: at night the cockpit interior keeps its night light, lifted (scale %.2f, fill %.2f)", nightScale, nightFill);
+    if (byDay) AutosportLog("Cockpit light: by day the cockpit's shade is eased (scale %.2f, shift %.2f)", dayScale, dayShift);
 }

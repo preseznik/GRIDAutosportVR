@@ -32,6 +32,7 @@ internal static class SelfTests
             Application.SetColorMode(SystemColorMode.System);
             DrivingControlsTests.Run(data, (condition, detail) => Check(condition, detail));
             CockpitTexturePackTests.Run(data, (condition, detail) => Check(condition, detail));
+            Cleanup(data);
             var cars = CarList.Text().Split("\r\n");
             Check(cars[0] == $"GRID Autosport VR car list: {RaceSession.Cars.Count} cars" && cars.Count(l => System.Text.RegularExpressions.Regex.IsMatch(l, @"  [a-z0-9]{3}   ")) == RaceSession.Cars.Count,
                 "CARS.txt lists every car once");
@@ -55,6 +56,48 @@ internal static class SelfTests
         return failures == 0 ? 0 : 1;
     }
 
+    // DataCleanup: the newest 20 and anything under 30 days stay; a session holding a game file backup stays.
+    private static void Cleanup(string data)
+    {
+        var now = DateTime.UtcNow;
+        var root = Path.Combine(data, "cleanup");
+        LauncherSettings.UseDataDirectory(root);
+        var sessions = Path.Combine(root, "sessions");
+        string Session(int i, int days, string file = "bridge.log")
+        {
+            var folder = Path.Combine(sessions, $"cleanup{i:00}");
+            Directory.CreateDirectory(Path.Combine(folder, "diag-back"));
+            var path = Path.Combine(folder, file);
+            File.WriteAllText(path, "log");
+            File.SetLastWriteTimeUtc(path, now.AddDays(-days));
+            Directory.SetLastWriteTimeUtc(Path.Combine(folder, "diag-back"), now.AddDays(-days));
+            Directory.SetLastWriteTimeUtc(folder, now.AddDays(-days));
+            return folder;
+        }
+        for (var i = 0; i < 24; ++i) Session(i, 40 + i);           // with the 3 recent ones, the newest 20 stay; 17-23 go
+        var recent = Enumerable.Range(24, 3).Select(i => Session(i, 5)).ToList();
+        var staged = Session(27, 90, "original-avx.exe");          // backup of a staged session: kept
+        Directory.CreateDirectory(Installation.LogDirectory);
+        for (var i = 0; i < 25; ++i)
+        {
+            var log = Path.Combine(Installation.LogDirectory, $"openxr-{i:00}.log");
+            File.WriteAllText(log, "log");
+            File.SetLastWriteTimeUtc(log, now.AddDays(-31 - i));
+        }
+        Directory.CreateDirectory(Updates.DownloadFolder);
+        foreach (var name in new[] { "GRIDAutosportVR-0.2.0-Setup.exe", "GRIDAutosportVR-0.2.8-Setup.exe", "GRIDAutosportVR-0.3.0-Setup.exe", "old.exe.1.part", "new.exe.2.part" })
+            File.WriteAllText(Path.Combine(Updates.DownloadFolder, name), "x");
+        File.SetLastWriteTimeUtc(Path.Combine(Updates.DownloadFolder, "old.exe.1.part"), now.AddDays(-2));
+        var result = DataCleanup.Run(now, "0.2.8");
+        var left = Directory.GetDirectories(sessions).Select(Path.GetFileName).ToHashSet();
+        Check(result.Sessions == 7 && result.Logs == 5 && result.Installers == 3, $"cleanup removed {result}");
+        Check(recent.All(Directory.Exists) && Directory.Exists(staged) && !left.Contains("cleanup17") && left.Contains("cleanup16") && left.Count == 21, "cleanup keeps new and staged sessions");
+        Check(Directory.GetFiles(Updates.DownloadFolder).Select(Path.GetFileName).Order().SequenceEqual(["GRIDAutosportVR-0.3.0-Setup.exe", "new.exe.2.part"]), "cleanup removes installed update downloads");
+        Check(DataCleanup.Run(now, "0.2.8") == new DataCleanup.Result(0, 0, 0, 0), "cleanup is idempotent");
+        LauncherSettings.UseDataDirectory(data);
+        Directory.Delete(root, true);
+    }
+
     private static void Settings(string data)
     {
         var file = Path.Combine(data, "settings-test.json");
@@ -75,6 +118,14 @@ internal static class SelfTests
         Check(LauncherSettings.Load(file).DiagnosticLogging && LauncherSettings.Load(file).PerformanceDisplay && LauncherSettings.Load(file).ClassicColor);
         LauncherSettings.Save(new Choices(TextureFiltering: TextureFilters.Steady), file);
         Check(LauncherSettings.Load(file).TextureFiltering == TextureFilters.Steady);
+        // Cockpit light: saved; older settings (nightCockpitLight only) map to Night races or Off.
+        LauncherSettings.Save(new Choices(CockpitLight: CockpitLights.Always), file);
+        Check(LauncherSettings.Load(file).CockpitLight == CockpitLights.Always && File.ReadAllText(file).Contains("\"nightCockpitLight\": true"));
+        File.WriteAllText(file, "{\"nightCockpitLight\": false}");
+        Check(LauncherSettings.Load(file).CockpitLight == CockpitLights.Off);
+        File.WriteAllText(file, "{\"nightCockpitLight\": true}");
+        Check(LauncherSettings.Load(file).CockpitLight == CockpitLights.Night);
+        Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(CockpitLight: "bright"), file)));
         LauncherSettings.Save(new Choices(), file);
         Check(!LauncherSettings.Load(file).DiagnosticLogging && !LauncherSettings.Load(file).PerformanceDisplay);
         Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(Runtime: "Oculus"), file)));
@@ -281,7 +332,8 @@ internal static class SelfTests
         Check(!VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(), null).Contains("-gasvrclassiccolor=1"));
         Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(ClassicColor: true), null).Contains("-gasvrclassiccolor=1"));
         Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(), null).Contains("-gasvrnightcockpit=1"));
-        Check(!VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(NightCockpitLight: false), null).Contains("-gasvrnightcockpit=1"));
+        Check(!VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(CockpitLight: CockpitLights.Off), null).Any(a => a.StartsWith("-gasvrnightcockpit")));
+        Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(CockpitLight: CockpitLights.Always), null).Contains("-gasvrnightcockpit=2"));
         // Texture filtering: 16x by default; Game passes nothing.
         Check(new Choices().TextureFiltering == TextureFilters.Sharp && quietFilter("-gasvrtexturefilter=1", new Choices()) &&
               quietFilter("-gasvrtexturefilter=2", new Choices(TextureFiltering: TextureFilters.Steady)) &&
