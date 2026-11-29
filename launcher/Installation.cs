@@ -18,12 +18,22 @@ internal static class Installation
     public static string LogDirectory => Path.Combine(LauncherSettings.DataDirectory, "logs");
 
     // A usable installation: the Steam version, matched to its library manifest (Steam opens the
-    // registered application), or the 2014 GRIDAutosport.exe in any folder (GameBuilds).
+    // registered application), or the 2014 GRIDAutosport.exe or a modified copy of either supported
+    // executable in any folder (GameBuilds).
     public static bool GameExists(string? folder)
     {
         if (string.IsNullOrWhiteSpace(folder) || !Path.IsPathFullyQualified(folder)) return false;
-        return SteamGame(folder) || GameBuilds.Detect(folder) == GameBuilds.Classic2014;
+        return SteamGame(folder) || GameBuilds.Detect(folder) is { ThroughSteam: false };
     }
+
+    // The game build in a folder; a modified Steam executable in Steam's installation still starts through Steam.
+    public static GameBuild? Build(string? folder) =>
+        string.IsNullOrWhiteSpace(folder) || !Path.IsPathFullyQualified(folder) ? null : GameBuilds.Detect(folder, SteamGame(folder));
+
+    // Shown while such a folder is selected (MainForm), and kept in the session log.
+    public static string? UntestedNotice(string? folder) => Build(folder) is { Modified: true } build
+        ? "This GRID Autosport is a " + build.Label + " (" + build.Executable + " differs from the supported file). It was not tested: VR may not start or may misbehave."
+        : null;
 
     private static bool SteamGame(string folder)
     {
@@ -50,7 +60,7 @@ internal static class Installation
         if (!File.Exists(Path.Combine(folder, "GRIDAutosport.exe")))
             return "This folder has no GRIDAutosport.exe. Choose your GRID Autosport folder.";
         if (!File.Exists(Path.Combine(folder, "GRIDAutosport_avx.exe")))
-            return "This GRIDAutosport.exe is a version GRID Autosport VR does not support. It supports the Steam version and GRIDAutosport.exe 1.0.103.1840 from 2014.";
+            return "This GRIDAutosport.exe is a version GRID Autosport VR does not support. It supports the Steam version and GRIDAutosport.exe 1.0.103.1840 from 2014, and modified copies of them (not tested).";
         return "This folder is not a GRID Autosport installation that Steam knows about (no matching appmanifest_255220.acf in its Steam library). " +
                "Choose the folder Steam installed the game in (steamapps\\common\\GRID Autosport).";
     }
@@ -72,7 +82,7 @@ internal static class Installation
     public static ProcessStartInfo DesktopStartInfo(string? folder)
     {
         if (!GameExists(folder)) throw new IOException("Select the Steam installation of GRID Autosport.");
-        if (GameBuilds.Detect(folder) is { ThroughSteam: false } direct)
+        if (Build(folder) is { ThroughSteam: false } direct)
         {
             var start = new ProcessStartInfo(Path.Combine(folder!, direct.Executable)) { UseShellExecute = false, WorkingDirectory = folder };
             foreach (var arg in direct.Arguments) start.ArgumentList.Add(arg);
@@ -112,7 +122,7 @@ internal static class Installation
         if (!GameExists(folder)) return folder is null ? "Choose your GRID Autosport Steam folder in Settings." : FolderProblem(folder);
         if (!File.Exists(renderer)) return @"The launcher package is missing renderer\gasxr.dll.";
         if (!desktop && !File.Exists(probe)) return "The launcher package is missing the 32-bit OpenXR probe.";
-        var build = GameBuilds.Detect(folder);
+        var build = Build(folder);
         if (build?.ThroughSteam != false && SteamLibrary.SteamClient() is null) return "The Steam client could not be located.";
         if (File.Exists(Path.Combine(folder!, BenchmarkLease))) return "Finish or restore the VR benchmark before launching the game.";
         if (File.Exists(Path.Combine(folder!, PlayLease))) return "A VR session is active or needs recovery. After the game exits, choose Restore original files.";

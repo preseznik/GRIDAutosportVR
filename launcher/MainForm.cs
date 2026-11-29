@@ -263,7 +263,7 @@ internal sealed partial class MainForm : LauncherForm
         Section(settings, "Paths and runtime");
         Field(settings, "Game folder", gamePath);
         settings.Controls.Add(browse);
-        settings.Controls.Add(TextLabel("Uses your GRID Autosport installation: the Steam version, or GRIDAutosport.exe 1.0.103.1840 from 2014 in any folder. The VR files are added only for a VR session and removed when it ends."));
+        settings.Controls.Add(TextLabel("Uses your GRID Autosport installation: the Steam version, or GRIDAutosport.exe 1.0.103.1840 from 2014 in any folder. A modified copy of either executable is accepted too, untested. The VR files are added only for a VR session and removed when it ends."));
         runtime.Items.AddRange(OpenXrRuntimes.Choices.Cast<object>().ToArray());
         runtime.SelectedItem = OpenXrRuntimes.Default;
         runtime.FormattingEnabled = true;
@@ -695,6 +695,7 @@ internal sealed partial class MainForm : LauncherForm
             : pending ? "A VR benchmark session is pending. Restore it with bridge/run.py --restore before launching."
             : !valid ? (gameFolder is null ? "Choose your GRID Autosport Steam folder in Settings → Paths and runtime." : Installation.FolderProblem(gameFolder))
             : problem is not null ? problem
+            : Installation.UntestedNotice(gameFolder) is { } untested ? untested + " Connect your headset, then choose Launch VR."
             : "Ready. Connect your headset, then choose Launch VR.";
     }
 
@@ -723,7 +724,7 @@ internal sealed partial class MainForm : LauncherForm
             return;
         }
         gameFolder = dialog.SelectedPath;
-        notice.Text = "Game folder selected.";
+        notice.Text = Installation.UntestedNotice(gameFolder) ?? "Game folder selected.";
         RefreshInstallation();
     }
 

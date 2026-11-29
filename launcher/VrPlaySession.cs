@@ -26,6 +26,8 @@ internal static partial class VrPlaySession
         public string? BridgeFile { get; set; }
         // The game build staged (GameBuilds); null in leases from before the 2014 build: Steam.
         public string? Build { get; set; }
+        // A modified copy (GameBuild.Modified): its executable's hash at staging, which recovery restores.
+        public string? ExecutableHash { get; set; }
         // Practice / Race: the session file in the game folder and the swapped system/flow.bin.
         public string? SessionHash { get; set; }
         public bool Flow { get; set; }
@@ -281,7 +283,7 @@ internal static partial class VrPlaySession
         IReadOnlyList<VrLayerBypass>? layers = null, bool desktop = false)
     {
         var folder = CheckedFolder(gameFolder);
-        var build = GameBuilds.Detect(folder) ?? throw new IOException("This version of GRID Autosport is unsupported. Verify the game files in Steam.");
+        var build = Installation.Build(folder) ?? throw new IOException("This version of GRID Autosport is unsupported. Verify the game files in Steam.");
         string? client = null;
         if (build.ThroughSteam)
         {
@@ -302,8 +304,8 @@ internal static partial class VrPlaySession
             // Settings → Profile: a career profile's saves are kept by the VR renderer (profile_storage.cpp).
             var profiles = ProfileService.Open();
             var profileRequest = profiles.StorageRequest();
-            if (profileRequest is not null && !build.ThroughSteam)
-                throw new IOException("Career profiles need the Steam version of GRID Autosport. Choose Current game career in the Profile tab.");
+            if (profileRequest is not null && (!build.ThroughSteam || build.Modified))
+                throw new IOException("Career profiles need the unmodified Steam version of GRID Autosport. Choose Current game career in the Profile tab.");
             if (desktop && session is null && profileRequest is null) throw new IOException("Launch on the desktop through the launcher needs Practice, Race or a career profile.");
             var controls = DrivingControls.Load();
             var inputs = SessionInputMaps.Plan(folder, controls);
@@ -341,6 +343,7 @@ internal static partial class VrPlaySession
                 if (renderNote is not null) Record(id, renderNote);
                 if (choices.DiagnosticLogging && !desktop) Record(id, SystemSummary(choices, layers ?? []));
                 if (session is not null) Record(id, choices.LaunchMode + " session: " + Encoding.UTF8.GetString(session).ReplaceLineEndings(" "));
+                if (build.Modified) Record(id, "Untested game executable: a " + build.Label + " (SHA-256 " + build.StockSha256 + "), with the supported build's PE header.");
                 Record(id, build.ThroughSteam ? "Requesting normal play through Steam." : "Starting the " + build.Label + " directly.");
                 VrLaunchStatus.Report(VrLaunchStatus.Steam, build.ThroughSteam ? "Steam is starting GRID Autosport…" : "Starting GRID Autosport…", id);
                 var requested = DateTime.UtcNow;
@@ -414,7 +417,7 @@ internal static partial class VrPlaySession
             throw new IOException("This " + build.Executable + " is not the supported " + build.Label + ".");
         var candidate = (byte[])stock.Clone();
         Encoding.ASCII.GetBytes(BridgeName).CopyTo(candidate, build.ImportNameOffset);
-        if (Hash(candidate) != build.VrSha256) throw new IOException("The VR executable verification failed.");
+        if (!build.Modified && Hash(candidate) != build.VrSha256) throw new IOException("The VR executable verification failed.");
         var payload = File.ReadAllBytes(bridgePath);
         var inputOriginals = inputs.Select(change =>
         {
@@ -422,7 +425,7 @@ internal static partial class VrPlaySession
             var target = Path.Combine(folder, change.RelativePath);
             return File.Exists(target) ? File.ReadAllBytes(target) : null;
         }).ToList();
-        var info = new Lease { Id = id, GameFolder = folder, BridgeHash = Hash(payload), BridgeFile = build.ProxyBridge ? build.BridgeFile : null, Build = build == GameBuilds.Steam ? null : build.Id, SessionHash = session is null ? null : Hash(session), Flow = session is not null,
+        var info = new Lease { Id = id, GameFolder = folder, BridgeHash = Hash(payload), BridgeFile = build.ProxyBridge ? build.BridgeFile : null, Build = build == GameBuilds.Steam ? null : build.Id, ExecutableHash = build.Modified ? build.StockSha256 : null, SessionHash = session is null ? null : Hash(session), Flow = session is not null,
             Inputs = inputs.Count == 0 ? null : inputs.Select((change, i) => new InputFile { Path = change.RelativePath,
                 OriginalHash = inputOriginals[i] is { } original ? Hash(original) : null, StagedHash = Hash(change.Content) }).ToList(),
             Graphics = graphics is null ? null : new InputFile { Path = graphics.Path, OriginalHash = Hash(graphics.Original), StagedHash = Hash(graphics.Staged) } };
@@ -567,7 +570,8 @@ internal static partial class VrPlaySession
         var id = info.Id!;
         var saved = SessionFolder(id);
         if (!File.ReadAllBytes(Path.Combine(saved, "session.id")).SequenceEqual(Encoding.ASCII.GetBytes(id))) throw new IOException("Session identity mismatch. The game files were preserved.");
-        var build = GameBuilds.ById(info.Build);
+        if (info.ExecutableHash is not null && !Sha256Text().IsMatch(info.ExecutableHash)) throw new IOException("Invalid VR play lease. The game files were preserved.");
+        var build = GameBuilds.ById(info.Build, info.ExecutableHash);
         var backup = Path.Combine(saved, build.BackupName);
         if (FileHash(backup) != build.StockSha256) throw new IOException("The original game executable backup failed verification. The game files were preserved.");
         var prefix = Path.Combine(folder, "gasvr-play-" + id);
@@ -736,6 +740,21 @@ internal static partial class VrPlaySession
     }
 
     // desktop: the renderer has no VR renderer to configure; its device creation in a desktop session counts.
+    private static IOException RefusedCopy(GameBuild build) => new("The VR renderer could not start in this " + build.Label +
+        ": its code differs from the supported version where the renderer hooks the game. VR runs on the Steam version and the original GRIDAutosport.exe 1.0.103.1840 from 2014.");
+
+    // The renderer's log says the executable's code did not match its build (bridge game_device.cpp).
+    private static bool Refused(string id)
+    {
+        var log = Path.Combine(SessionFolder(id), "bridge.log");
+        if (!File.Exists(log)) return false;
+        using var stream = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var lines = new StreamReader(stream);
+        while (lines.ReadLine() is { } line)
+            if (line.Contains("Native install refused", StringComparison.Ordinal)) return true;
+        return false;
+    }
+
     private static bool Activated(string id, DateTime requested, bool desktop = false)
     {
         var log = Path.Combine(SessionFolder(id), "bridge.log");
@@ -805,6 +824,7 @@ internal static partial class VrPlaySession
                 if (renderer is not null && watched.Values.All(p => p.HasExited))
                 {
                     foreach (var p in watched.Values) Record(id, $"PID {p.Id} exited 0x{p.ExitCode:X8}.");
+                    if (build.Modified && Refused(id)) throw RefusedCopy(build);
                     if (renderer.ExitCode == 0 && !Activated(id, requested, desktop))
                         throw new IOException("GRID Autosport exited without " + (desktop ? "starting its Practice / Race session" : "activating its VR renderer") + ". See " + SessionFolder(id));
                     return renderer.ExitCode;
@@ -812,6 +832,7 @@ internal static partial class VrPlaySession
                 if (renderer is null && watched.Values.All(p => p.HasExited) && File.Exists(Path.Combine(SessionFolder(id), "bridge.log")))
                 {
                     exitedBeforeObservation ??= clock.Elapsed;
+                    if (clock.Elapsed - exitedBeforeObservation.Value > TimeSpan.FromSeconds(3) && build.Modified && Refused(id)) throw RefusedCopy(build);
                     if (clock.Elapsed - exitedBeforeObservation.Value > TimeSpan.FromSeconds(3))
                         throw new IOException("The VR renderer started and exited before its exit code could be observed. See " + SessionFolder(id));
                 }

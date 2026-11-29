@@ -427,6 +427,57 @@ internal static class SelfTests
         Check(GameBuilds.ById(null) == GameBuilds.Steam && GameBuilds.ById("2014") == GameBuilds.Classic2014 && GameBuilds.Detect(null) is null);
         Check(GameBuilds.Steam.ThroughSteam && !GameBuilds.Classic2014.ThroughSteam && GameBuilds.Classic2014.ProcessName == "GRIDAutosport");
         ClassicGame(Environment.GetEnvironmentVariable("GASVR_TEST_CLASSIC"));
+        ModifiedCopy();
+    }
+
+    // A modified copy: an executable with the Steam build's PE header (link time, image size) and
+    // d3d11.dll import, but not its file. Accepted in any folder, untested, started directly and
+    // staged as the 2014 build is (d3d11.dll beside the unchanged executable), then restored.
+    private static void ModifiedCopy()
+    {
+        var game = Path.Combine(LauncherSettings.DataDirectory, "modified-copy-test");
+        if (Directory.Exists(game)) Directory.Delete(game, true);
+        Directory.CreateDirectory(game);
+        var target = Path.Combine(game, GameBuilds.Steam.Executable);
+        var exe = new byte[GameBuilds.Steam.ImportNameOffset + 64];
+        exe[0] = (byte)'M'; exe[1] = (byte)'Z';
+        BitConverter.TryWriteBytes(exe.AsSpan(0x3C), 0x80);
+        BitConverter.TryWriteBytes(exe.AsSpan(0x80), 0x4550u);
+        BitConverter.TryWriteBytes(exe.AsSpan(0x84), (ushort)0x14C);
+        BitConverter.TryWriteBytes(exe.AsSpan(0x88), GameBuilds.Steam.PeTimestamp);
+        BitConverter.TryWriteBytes(exe.AsSpan(0x98), (ushort)0x10B);
+        BitConverter.TryWriteBytes(exe.AsSpan(0x98 + 0x38), GameBuilds.Steam.PeImageSize);
+        "d3d11.dll\0"u8.CopyTo(exe.AsSpan(GameBuilds.Steam.ImportNameOffset));
+        File.WriteAllBytes(target, exe);
+        var hash = GameBuilds.CachedHash(target)!;
+        var build = Installation.Build(game);
+        Check(build is { Modified: true, Id: "steam-modified", ThroughSteam: false, ProxyBridge: true, Executable: "GRIDAutosport_avx.exe" } &&
+              build.StockSha256 == hash && build.RendererFile == @"2014\d3d11.dll" && build.Label == "modified copy of the Steam version", build?.ToString() ?? "no build");
+        Check(Installation.GameExists(game) && Installation.UntestedNotice(game)!.Contains("not tested"), "a modified copy is usable, with the untested notice");
+        Check(GameBuilds.ById("steam-modified", hash) == build && GameBuilds.ById("steam-modified") == GameBuilds.Steam, "a lease names the copy by its hash");
+        var package = Path.Combine(LauncherSettings.DataDirectory, "renderer-test-modified");
+        if (Directory.Exists(package)) Directory.Delete(package, true);
+        Directory.CreateDirectory(Path.Combine(package, "2014"));
+        var bridge = Path.Combine(package, "gasxr.dll");
+        File.WriteAllBytes(bridge, [1, 2, 3]);
+        var proxy = Installation.RendererFor(build!, bridge);
+        File.WriteAllBytes(proxy, [4, 5, 6]);
+        Check(Installation.VrLaunchProblem(game, bridge, bridge) is null, Installation.VrLaunchProblem(game, bridge, bridge) ?? "");
+        var desktop = Installation.DesktopStartInfo(game);
+        Check(desktop.FileName == target && desktop.ArgumentList.Count == 0, "a modified Steam copy outside Steam starts directly");
+        const string id = "0123456789abcdeffedcba98765432aa";
+        VrPlaySession.Stage(game, proxy, id, build: build);
+        var lease = File.ReadAllText(Path.Combine(game, Installation.PlayLease));
+        Check(GameBuilds.CachedHash(target) == hash && File.ReadAllBytes(Path.Combine(game, "d3d11.dll")).SequenceEqual(new byte[] { 4, 5, 6 }) &&
+              lease.Contains("\"Build\":\"steam-modified\"") && lease.Contains("\"ExecutableHash\":\"" + hash + "\""), "staged beside the unchanged copy");
+        Check(VrPlaySession.Recover(game) && GameBuilds.CachedHash(target) == hash &&
+              Directory.EnumerateFiles(game).Select(Path.GetFileName).SequenceEqual([GameBuilds.Steam.Executable]), "restored");
+        // Another link time is not a supported build at all.
+        BitConverter.TryWriteBytes(exe.AsSpan(0x88), GameBuilds.Steam.PeTimestamp + 1);
+        File.WriteAllBytes(target, exe);
+        Check(Installation.Build(game) is null && !Installation.GameExists(game), "an unknown build is refused");
+        Directory.Delete(game, true);
+        Directory.Delete(package, true);
     }
 
     // With GASVR_TEST_CLASSIC set to the 2014 GRIDAutosport.exe (read only): a copy in a folder

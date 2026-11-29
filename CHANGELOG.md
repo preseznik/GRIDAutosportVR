@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.8
+
+- **Modified copies of the game, untested.** A GRIDAutosport.exe or GRIDAutosport_avx.exe that differs from the supported Steam or 2014 file but is the same build (a patched or repackaged copy) is now accepted instead of refused. The launcher shows that this copy was not tested, starts it unchanged with the VR renderer beside it, as for the 2014 version, and says plainly if the VR renderer cannot hook it. Career profiles still need the unmodified Steam version, and a different game version is still refused.
+
 ## 0.2.7
 
 - **Career saves with a wheel.** With a wheel the game has no preset of its own for (Logitech G29 and G920, Fanatec wheel bases and others) and launcher driving bindings on, the game could not save at all: a new career showed "autosave will be disabled… Continue anyway?", and choosing No brought the same question back, flickering between its choices. Races played were lost. The launcher now gives such a wheel its bindings in a way the game saves with, the wheel works in the menus with its D-pad and buttons, and a new career's first race already uses your launcher bindings.
