@@ -118,13 +118,14 @@ internal static class SelfTests
         Check(LauncherSettings.Load(file).DiagnosticLogging && LauncherSettings.Load(file).PerformanceDisplay && LauncherSettings.Load(file).ClassicColor);
         LauncherSettings.Save(new Choices(TextureFiltering: TextureFilters.Steady), file);
         Check(LauncherSettings.Load(file).TextureFiltering == TextureFilters.Steady);
-        // Cockpit light: saved; older settings (nightCockpitLight only) map to Night races or Off.
+        // Cockpit light: saved; older settings (nightCockpitLight only) map to Day and night races or Off.
         LauncherSettings.Save(new Choices(CockpitLight: CockpitLights.Always), file);
         Check(LauncherSettings.Load(file).CockpitLight == CockpitLights.Always && File.ReadAllText(file).Contains("\"nightCockpitLight\": true"));
         File.WriteAllText(file, "{\"nightCockpitLight\": false}");
         Check(LauncherSettings.Load(file).CockpitLight == CockpitLights.Off);
         File.WriteAllText(file, "{\"nightCockpitLight\": true}");
-        Check(LauncherSettings.Load(file).CockpitLight == CockpitLights.Night);
+        Check(LauncherSettings.Load(file).CockpitLight == CockpitLights.Always);
+        Check(new Choices().CockpitLight == CockpitLights.Always && LauncherSettings.Load(Path.Combine(data, "no-such-settings.json")).CockpitLight == CockpitLights.Always);
         Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(CockpitLight: "bright"), file)));
         LauncherSettings.Save(new Choices(), file);
         Check(!LauncherSettings.Load(file).DiagnosticLogging && !LauncherSettings.Load(file).PerformanceDisplay);
@@ -318,7 +319,7 @@ internal static class SelfTests
         Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(HudFollowView: true), (3072, 3264)).SequenceEqual(
             ["-applaunch", "255220", "-gasvrplay=0123456789abcdef0123456789abcdef", "-gasvrmode=openxr", "-gasvrhudfollow=1",
              "-gasvrrecenterkey=121", "-gasvrrecentermods=0", "-gasvrkeephorizon=1", "-gasvreyesize=3072x3264", "-gasvrcockpit=1",
-             "-gasvrhudparts=31", "-gasvrhuddistance=100", "-gasvrscreendistance=150", "-gasvrnightcockpit=1", "-gasvrtexturefilter=1", "-gasvrseatkeys=9,38,40,37,39"]));
+             "-gasvrhudparts=31", "-gasvrhuddistance=100", "-gasvrscreendistance=150", "-gasvrnightcockpit=2", "-gasvrtexturefilter=1", "-gasvrseatkeys=9,38,40,37,39"]));
         var hudArguments = VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(HudShow: false, HudMinimap: false, HudDistance: 12.5m), null);
         Check(hudArguments.Contains("-gasvrhudparts=26") && hudArguments.Contains("-gasvrhuddistance=1250"));
         Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(ScreenDistance: 4.5m), null).Contains("-gasvrscreendistance=450"));
@@ -331,7 +332,8 @@ internal static class SelfTests
         Check(!new Choices().DiagnosticLogging && !new Choices().PerformanceDisplay && !new Choices().ClassicColor);
         Check(!VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(), null).Contains("-gasvrclassiccolor=1"));
         Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(ClassicColor: true), null).Contains("-gasvrclassiccolor=1"));
-        Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(), null).Contains("-gasvrnightcockpit=1"));
+        Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(), null).Contains("-gasvrnightcockpit=2"));
+        Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(CockpitLight: CockpitLights.Night), null).Contains("-gasvrnightcockpit=1"));
         Check(!VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(CockpitLight: CockpitLights.Off), null).Any(a => a.StartsWith("-gasvrnightcockpit")));
         Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(CockpitLight: CockpitLights.Always), null).Contains("-gasvrnightcockpit=2"));
         // Texture filtering: 16x by default; Game passes nothing.

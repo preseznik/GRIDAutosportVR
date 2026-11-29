@@ -2,7 +2,7 @@
 
 ## 0.2.9
 
-- **Cockpit light by day.** Graphics → VR rendering → **Cockpit light** is now a choice: Off, Night races (the default, as before) or **Day and night races**, which by day keeps the parts of the cockpit in shade visible instead of pure black while sunlit parts look as before.
+- **Cockpit light by day.** In day races too, the parts of the cockpit in shade, and the whole cockpit in a tunnel, now stay visible instead of turning pure black, while sunlit parts look as before. This is on by default, also when you update. Graphics → VR rendering → **Cockpit light** is now a choice: **Day and night races** (default), Night races (only at night, as before) or Off.
 - **Smaller data folder.** The launcher now removes session logs older than 30 days (the 20 newest always stay) and downloaded update installers once they are installed. Settings, profiles and the cockpit texture pack are not touched.
 
 ## 0.2.8

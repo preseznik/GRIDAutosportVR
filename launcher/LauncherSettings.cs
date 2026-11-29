@@ -17,7 +17,7 @@ internal sealed record Choices(bool HudFollowView = false, bool ModernInterface 
     bool SkipIntro = false, bool ForceFeedbackOverride = false, int ForceFeedbackStrength = 100, int ForceFeedbackWeight = 100,
     int ForceFeedbackVibration = 100, string GraphicsQuality = "", string VrMsaa = GraphicsCatalog.GameSettings,
     bool DiagnosticLogging = false, bool PerformanceDisplay = false, bool ClassicColor = false,
-    string TextureFiltering = TextureFilters.Sharp, string CockpitLight = CockpitLights.Night, string TimeOfDay = "day",
+    string TextureFiltering = TextureFilters.Sharp, string CockpitLight = CockpitLights.Always, string TimeOfDay = "day",
     bool LauncherDifficulty = false, string Transmission = "automatic", bool Abs = true, bool TractionControl = true,
     bool StabilityControl = false, bool CorneringAssist = false, bool SteeringAssist = false, bool FullDamage = true,
     int AiDifficulty = 2, int Flashbacks = 5,
@@ -124,10 +124,11 @@ internal static class LauncherSettings
         throw new JsonException(key + " has an unsupported value in " + fileName);
     }
 
-    // cockpitLight; settings from 0.2.8 and earlier have the nightCockpitLight flag.
+    // cockpitLight; settings from 0.2.8 and earlier have the nightCockpitLight flag: on (their default)
+    // becomes Day and night races, the new default, and off stays off.
     private static string ReadCockpitLight(JsonObject document, string fileName) => document.ContainsKey("cockpitLight")
-        ? ReadText(document, "cockpitLight", CockpitLights.Night, CockpitLights.Ids.Contains, fileName)
-        : ReadFlag(document, "nightCockpitLight", true, fileName) ? CockpitLights.Night : CockpitLights.Off;
+        ? ReadText(document, "cockpitLight", CockpitLights.Always, CockpitLights.Ids.Contains, fileName)
+        : ReadFlag(document, "nightCockpitLight", true, fileName) ? CockpitLights.Always : CockpitLights.Off;
 
     private static int ReadCount(JsonObject document, string key, int fallback, int maximum, string fileName)
     {
