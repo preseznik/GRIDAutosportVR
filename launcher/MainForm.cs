@@ -182,7 +182,7 @@ internal sealed partial class MainForm : LauncherForm
         foreach (var (id, label) in CockpitLights.Labels) cockpitLight.Items.Add(new Option(id, label));
         cockpitLight.SelectedIndex = 2;
         Field(graphics, "Cockpit light", cockpitLight);
-        graphics.Controls.Add(TextLabel("The game draws the parts of the car's interior that get little light pure black: at night nearly the whole cockpit, by day the parts in shade. Day and night races (default) keeps the dashboard, steering wheel, your arms and the seats visible: at night faintly, lit by the night around you and a little more, and by day in shade and tunnels, while sunlit parts look as before. Night races eases only night races. Applies to the next VR launch."));
+        graphics.Controls.Add(TextLabel("The game draws the parts of the car's interior that get little light pure black: at night nearly the whole cockpit, by day the parts in shade. Always (default) keeps the dashboard, steering wheel, your arms and the seats visible: in night races faintly, lit by the night around you and a little more, and in day races in shade and tunnels, while sunlit parts look as before. At night does this only in night races. Off keeps the game's own cockpit. Applies to the next VR launch."));
         InitializeDesktopGraphics(graphics);
         if (CockpitTexturePack.Current is { } pack)
         {
@@ -1168,7 +1168,7 @@ internal sealed partial class MainForm : LauncherForm
         tips.SetToolTip(hudPositions, "Your race position and the gaps to the cars around you.");
         tips.SetToolTip(ffbOverride, ForceFeedbackHelp);
         tips.SetToolTip(textureFiltering, "How sharply the game's textures are filtered in VR. 16x anisotropic (default) keeps walls and the road sharp at steep angles; Steadier distance trades a little distant sharpness for less flicker in fine detail; Game keeps the game's own, mostly 4x.");
-        tips.SetToolTip(cockpitLight, "Day and night races (default): the inside of the car keeps a faint light at night and its detail in shade and tunnels by day, instead of turning pure black. Night races: only at night. Off: the game's own cockpit.");
+        tips.SetToolTip(cockpitLight, "Always (default): the inside of the car keeps a faint light in night races and its detail in shade and tunnels in day races, instead of turning pure black. At night: only in night races. Off: the game's own cockpit.");
         tips.SetToolTip(classicColor, "On: the lighter, lower-contrast colors of version 0.2.0 and earlier. Off (default): the headset matches the game on a monitor.");
         tips.SetToolTip(diagnosticLogging, "On: the next VR launch saves extra troubleshooting detail in its session logs (a line a second while driving). Leave off for normal play.");
         tips.SetToolTip(performanceDisplay, "On: the next VR launch shows FPS (frames sent to the headset each second, against its refresh rate) and GPU usage (the graphics card's busiest engine, other applications included) in a small panel below your view. N/A means unavailable.");

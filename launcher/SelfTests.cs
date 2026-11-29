@@ -118,7 +118,7 @@ internal static class SelfTests
         Check(LauncherSettings.Load(file).DiagnosticLogging && LauncherSettings.Load(file).PerformanceDisplay && LauncherSettings.Load(file).ClassicColor);
         LauncherSettings.Save(new Choices(TextureFiltering: TextureFilters.Steady), file);
         Check(LauncherSettings.Load(file).TextureFiltering == TextureFilters.Steady);
-        // Cockpit light: saved; older settings (nightCockpitLight only) map to Day and night races or Off.
+        // Cockpit light: saved; older settings (nightCockpitLight only) map to Always or Off.
         LauncherSettings.Save(new Choices(CockpitLight: CockpitLights.Always), file);
         Check(LauncherSettings.Load(file).CockpitLight == CockpitLights.Always && File.ReadAllText(file).Contains("\"nightCockpitLight\": true"));
         File.WriteAllText(file, "{\"nightCockpitLight\": false}");

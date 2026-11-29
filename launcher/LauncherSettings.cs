@@ -42,7 +42,7 @@ internal static class CockpitLights
 {
     public const string Off = "off", Night = "night", Always = "day-and-night";
     public static readonly string[] Ids = [Off, Night, Always];
-    public static readonly (string Id, string Label)[] Labels = [(Off, "Off (the game's own)"), (Night, "Night races"), (Always, "Day and night races")];
+    public static readonly (string Id, string Label)[] Labels = [(Off, "Off"), (Night, "At night"), (Always, "Always")];
     public static string? Argument(string id) => id switch { Night => "-gasvrnightcockpit=1", Always => "-gasvrnightcockpit=2", _ => null };
 }
 
@@ -125,7 +125,7 @@ internal static class LauncherSettings
     }
 
     // cockpitLight; settings from 0.2.8 and earlier have the nightCockpitLight flag: on (their default)
-    // becomes Day and night races, the new default, and off stays off.
+    // becomes Always, the new default, and off stays off.
     private static string ReadCockpitLight(JsonObject document, string fileName) => document.ContainsKey("cockpitLight")
         ? ReadText(document, "cockpitLight", CockpitLights.Always, CockpitLights.Ids.Contains, fileName)
         : ReadFlag(document, "nightCockpitLight", true, fileName) ? CockpitLights.Always : CockpitLights.Off;
