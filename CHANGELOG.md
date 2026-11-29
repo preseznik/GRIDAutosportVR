@@ -2,7 +2,7 @@
 
 ## 0.2.8
 
-- **Modified copies of the game, untested.** A GRIDAutosport.exe or GRIDAutosport_avx.exe that differs from the supported Steam or 2014 file but is the same build (a patched or repackaged copy) is now accepted instead of refused. The launcher shows that this copy was not tested, starts it unchanged with the VR renderer beside it, as for the 2014 version, and says plainly if the VR renderer cannot hook it. Career profiles still need the unmodified Steam version, and a different game version is still refused.
+- **Modified copies of the game, untested.** Patched or repackaged copies of the Steam or 2014 game are now allowed to try VR, with a warning that they weren't tested. Career profiles still need the unmodified Steam version.
 
 ## 0.2.7
 
