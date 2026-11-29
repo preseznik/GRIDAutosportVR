@@ -6,9 +6,9 @@
 // steering wheel, driver and seats are drawn pure black. At night, while the player drives in a
 // race, the interior draws that carry this cut get a copy of their constants with scale 1 and a
 // small fill instead: the cabin keeps the night scene's own light and shading, a little lifted.
-// By day (=2) the cut is eased instead of removed: a gentler scale and shift that give the same
-// result as the game's at full sunlight (light 1.5), so sunlit parts look as before while parts in
-// shade keep their detail instead of turning black. -gasvrcockpitday=SCALE,SHIFT (tests) sets them.
+// By day (=2) the cut is eased instead of removed: scale 1 and a small cut (-0.1), which keep the
+// sunlit parts close to the game's look while the cockpit in shade, even in a tunnel, keeps its
+// detail instead of turning black. -gasvrcockpitday=SCALE,SHIFT (tests) sets them.
 // Night is the track lighting's EnvmapExposure (PerFrameConstantBuffer
 // backlightColourAndEnvmapExposure.w): 0.6 or 0.65 on every night track, 1.4 or more by day.
 //
@@ -42,7 +42,7 @@ using UnmapFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Resource*, 
 using UpdateFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Resource*, UINT, const D3D11_BOX*, const void*, UINT, UINT);
 
 constexpr float nightScale = 1.0f, nightFill = 0.12f, nightExposure = 1.0f;
-float dayScale = 1.2f, dayShift = -0.4f;
+float dayScale = 1.0f, dayShift = -0.1f;
 bool byDay;
 
 struct Table { SetPsFn setPs; DrawIndexedFn drawIndexed; DrawIndexedInstancedFn drawIndexedInstanced; MapFn map; UnmapFn unmap; UpdateFn update; };
