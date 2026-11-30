@@ -22,7 +22,8 @@ internal sealed record Choices(bool HudFollowView = false, bool ModernInterface 
     bool StabilityControl = false, bool CorneringAssist = false, bool SteeringAssist = false, bool FullDamage = true,
     int AiDifficulty = 2, int Flashbacks = 5,
     bool DesktopVSync = true, string DesktopMsaa = GraphicsCatalog.GameSettings, string DesktopDisplay = GraphicsCatalog.GameSettings,
-    int HudSize = 100, int HudRight = 0, int HudUp = 0, int VrFieldOfView = 100, string VrFieldOfViewCrop = FieldOfView.All)
+    int HudSize = 100, int HudRight = 0, int HudUp = 0, int VrFieldOfView = 100, string VrFieldOfViewCrop = FieldOfView.All,
+    string PanelPad = GRIDAutosportVR.PanelPad.Default, string PanelWheel = "")
 {
     // Graphics -> VR rendering -> Field of view and Crop (FieldOfView): percent of the width and height each eye keeps.
     internal int FieldOfViewX => VrFieldOfViewCrop == FieldOfView.Vertical ? 100 : VrFieldOfView;
@@ -179,7 +180,7 @@ internal static class LauncherSettings
         if (!document.TryGetPropertyValue(key, out var node)) return fallback;
         var steps = minimum == DistanceSlider.HudMinimum ? DistanceSlider.HudSteps : DistanceSlider.ScreenSteps;
         if (node is JsonValue value && value.TryGetValue(out decimal metres) && DistanceSlider.Valid(metres, minimum, maximum, steps)) return metres;
-        throw new JsonException($"{key} must be {minimum:0.#}–{maximum:0.#} metres in {(steps == DistanceSlider.HudSteps ? "0.1" : "0.5")} m steps in {fileName}");
+        throw new JsonException($"{key} must be {minimum:0.##}–{maximum:0.#} metres in {(steps == DistanceSlider.HudSteps ? "0.05" : "0.5")} m steps in {fileName}");
     }
 
     private static int ReadRange(JsonObject document, string key, int fallback, int minimum, int maximum, string fileName)
@@ -243,7 +244,7 @@ internal static class LauncherSettings
             ReadDistance(document, "screenDistance", 1.5m, DistanceSlider.ScreenMinimum, DistanceSlider.ScreenMaximum, fileName),
             ReadFlag(document, "intro3d", false, fileName), ReadRecenterDevice(document, fileName),
             ReadFlag(document, "newCockpitTextures", false, fileName),
-            ReadText(document, "seatKeys", SeatKeys.Default, value => SeatKeys.TryParse(value, out _), fileName),
+            SeatKeys.Format(SeatKeys.Parse(ReadText(document, "seatKeys", SeatKeys.Default, value => SeatKeys.TryParse(value, out _), fileName))),
             ReadText(document, "openXrRuntime", OpenXrRuntimes.Default, OpenXrRuntimes.Valid, fileName),
             ReadFlag(document, "skipIntro", false, fileName),
             ReadFlag(document, "forceFeedbackOverride", false, fileName),
@@ -271,7 +272,17 @@ internal static class LauncherSettings
             ReadRange(document, "hudRight", 0, -HudPlacement.MaxRight, HudPlacement.MaxRight, fileName),
             ReadRange(document, "hudUp", 0, HudPlacement.MinUp, HudPlacement.MaxUp, fileName),
             ReadRange(document, "vrFieldOfView", 100, FieldOfView.Minimum, 100, fileName),
-            ReadText(document, "vrFieldOfViewCrop", FieldOfView.All, FieldOfView.Crops.Contains, fileName));
+            ReadText(document, "vrFieldOfViewCrop", FieldOfView.All, FieldOfView.Crops.Contains, fileName),
+            ReadText(document, "panelPad", PanelPad.Default, value => PanelPad.TryParse(value, out _), fileName),
+            ReadPanelWheel(document, fileName));
+    }
+
+    // panelWheel: an array of one wheel binding (or null) per seat panel action; absent or null for none.
+    private static string ReadPanelWheel(JsonObject document, string fileName)
+    {
+        if (!document.TryGetPropertyValue("panelWheel", out var node) || node is null) return "";
+        try { return PanelWheel.Format(PanelWheel.Parse(node.ToJsonString())); }
+        catch (Exception error) when (error is JsonException or IOException) { throw new JsonException("panelWheel is not usable in " + fileName + ": " + error.Message); }
     }
 
     public static void Save(Choices choices, string? fileName = null)
@@ -326,6 +337,12 @@ internal static class LauncherSettings
         document["newCockpitTextures"] = choices.NewCockpitTextures;
         if (!SeatKeys.TryParse(choices.SeatKeys, out _)) throw new ArgumentException("Unsupported seat keys.");
         document["seatKeys"] = choices.SeatKeys;
+        if (!PanelPad.TryParse(choices.PanelPad, out _)) throw new ArgumentException("Unsupported seat panel controller buttons.");
+        document["panelPad"] = choices.PanelPad;
+        try { PanelWheel.Parse(choices.PanelWheel); }
+        catch (Exception error) when (error is JsonException or IOException) { throw new ArgumentException("Unsupported seat panel wheel buttons.", error); }
+        if (choices.PanelWheel.Length == 0) document.Remove("panelWheel");
+        else document["panelWheel"] = JsonNode.Parse(choices.PanelWheel);
         if (!OpenXrRuntimes.Valid(choices.Runtime)) throw new ArgumentException("Unsupported VR runtime.");
         document["openXrRuntime"] = choices.Runtime;
         document["skipIntro"] = choices.SkipIntro;

@@ -1,5 +1,5 @@
 // Ported from GRID2VR/launcher/HudDistanceSlider.cs (2026-11-12), with its range and step as parameters:
-// a distance in metres (VR HUD 0.4–20 m in 0.1 m steps, seated screen 1.5–6 m in 0.5 m steps).
+// a distance in metres (VR HUD 0.15–20 m in 0.05 m steps, seated screen 1.5–6 m in 0.5 m steps).
 using System.ComponentModel;
 
 namespace GRIDAutosportVR;
@@ -7,7 +7,7 @@ namespace GRIDAutosportVR;
 internal sealed class DistanceSlider : UserControl
 {
     internal const decimal HudMinimum = HudPlacement.MinDistance, HudMaximum = HudPlacement.MaxDistance, ScreenMinimum = 1.5m, ScreenMaximum = 6m;
-    internal const int HudSteps = 10, ScreenSteps = 2; // per metre
+    internal const int HudSteps = 20, ScreenSteps = 2; // per metre
     private readonly decimal minimum, maximum;
     private readonly int steps;
     private readonly TrackBar track;
@@ -32,7 +32,7 @@ internal sealed class DistanceSlider : UserControl
         metres >= minimum && metres <= maximum && metres * stepsPerMetre == decimal.Truncate(metres * stepsPerMetre);
     internal static bool ValidHud(decimal metres) => Valid(metres, HudMinimum, HudMaximum, HudSteps);
     internal static bool ValidScreen(decimal metres) => Valid(metres, ScreenMinimum, ScreenMaximum, ScreenSteps);
-    private string StepText => steps == HudSteps ? "0.1 m" : "0.5 m";
+    private string StepText => steps == HudSteps ? "0.05 m" : "0.5 m";
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public decimal Value
@@ -47,7 +47,7 @@ internal sealed class DistanceSlider : UserControl
 
     private void RefreshValue()
     {
-        valueText.Text = $"{Value:0.#} m";
-        track.AccessibleDescription = AccessibleDescription = $"{Value:0.#} metres; {minimum:0.#}–{maximum:0.#} metres in {StepText} steps";
+        valueText.Text = $"{Value:0.##} m";
+        track.AccessibleDescription = AccessibleDescription = $"{Value:0.##} metres; {minimum:0.##}–{maximum:0.#} metres in {StepText} steps";
     }
 }

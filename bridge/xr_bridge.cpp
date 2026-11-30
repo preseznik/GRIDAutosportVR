@@ -930,6 +930,7 @@ bool Bridge::submit(const RECT (&rects)[2], DXGI_FORMAT sourceFormat, BridgePres
     projection.space = local; projection.viewCount = 2; projection.views = projections;
     SeatPanelState seat{};
     XrCompositionLayerQuad panel{XR_TYPE_COMPOSITION_LAYER_QUAD};
+    AutosportSeatPoll(); // the controllers' and the wheel's panel buttons
     bool showPanel = AutosportSeatPanel(seat) && updatePanel(seat);
     if (!showPanel) panelAnchored = false;
     else if (!panelAnchored) {
@@ -955,7 +956,7 @@ bool Bridge::submit(const RECT (&rects)[2], DXGI_FORMAT sourceFormat, BridgePres
             panel.pose.position.x -= .45f * std::cos(yaw);
             panel.pose.position.z += .45f * std::sin(yaw);
             panel.pose.position.y -= .1f;
-            panel.size = {.3f, .4f};
+            panel.size = {.36f, .48f};
         }
     }
     end(reinterpret_cast<const XrCompositionLayerBaseHeader*>(&projection),

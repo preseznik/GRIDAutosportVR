@@ -17,7 +17,7 @@ internal sealed partial class MainForm : LauncherForm
     private readonly CheckBox hudFollow = new() { Name = "HudFollowView", AccessibleName = "HUD follows view", AccessibleDescription = HudHelp, Text = "On", AutoSize = true };
     private const string FieldOfViewHelp = "Field of view trims the edges of your view while you drive and renders a proportionally smaller picture, for more performance: at 70% the game draws about half the pixels. Objects keep their normal size, and the trimmed edges stay black. All edges trims the view evenly; Top and bottom (helmet) keeps the full width, like looking out of a helmet visor. Menus, loading screens and videos keep their full screen, a little less sharp at low values. The HUD keeps its place: if its edges fall in the trimmed area, make it smaller under VR HUD → Size. Applies to the next VR launch.";
     private const string HudPartsHelp = "Show HUD and the HUD parts replace the game's own HUD options (Options → HUD Options) in VR sessions; your game settings stay as they are.";
-    private const string HudPlacementHelp = "With Follow view off, Distance sets how far ahead of your seat the HUD appears (it keeps the same apparent size), Size makes it smaller or larger, and Height and Sideways move it. Close and small, just in front of the dashboard or wheel, it looks like part of the cockpit; placed behind the dashboard it would float through it. The HUD moves as a whole, and one placement is used for every car. In the cockpit, Tab then H adjusts it live: Up / Down height, Left / Right distance, Shift with Left / Right sideways, + / − size, Enter saves.";
+    private const string HudPlacementHelp = "With Follow view off, Distance sets how far ahead of your seat the HUD appears (it keeps the same apparent size), Size makes it smaller or larger, and Height and Sideways move it. Close and small, just in front of the dashboard or wheel, it looks like part of the cockpit; placed behind the dashboard it would float through it. The HUD moves as a whole, and one placement is used for every car. In the cockpit, Tab then H (Xbox controller: left stick click, then X) adjusts it live: Up / Down height, Left / Right distance, Shift with Left / Right sideways, + / − size, Enter saves; Controls → Seat → Panel controls sets the keys and buttons.";
     private readonly CheckBox hudShow = new() { Name = "HudShow", AccessibleName = "Show HUD", Text = "On", Checked = true, AutoSize = true },
         hudDial = HudPart("HudDial", "Dial"), hudMinimap = HudPart("HudMinimap", "Minimap"),
         hudCounters = HudPart("HudCounters", "Counters"), hudPositions = HudPart("HudPositions", "Position info");
@@ -276,10 +276,7 @@ internal sealed partial class MainForm : LauncherForm
         seat.Controls.Add(seatActions);
         seatSummary.Name = "SeatSummary"; seatSummary.Tag = "hint"; seat.Controls.Add(seatSummary);
         seat.Controls.Add(TextLabel("Moves your head from the game's own cockpit position for the chosen car, up to 50 cm each way. It applies in the cockpit view only, in VR. Changes here are saved at once and apply to the next VR launch."));
-        Section(seat, "Seat keys");
-        for (var i = 0; i < seatKeyButtons.Length; ++i) Field(seat, SeatKeys.Actions[i], seatKeyButtons[i]);
-        seat.Controls.Add(defaultSeatKeys);
-        seat.Controls.Add(TextLabel("In the game, press the panel key (Tab by default) in the cockpit to open the seat panel. Up and down move the seat up and down, back and forward move it back and forward, and with Shift held left and right, 1 cm a press. Backspace resets it, Enter or the panel key saves, Esc cancels. While the panel is open these keys do not reach the game. Click a key above, then press the new key; Escape cancels. Enter, Esc, Backspace and Shift are the panel's own. Save settings or launch to keep new keys."));
+        InitializePanelControls(seat);
 
         var settingColumns = Columns(Page(Tabs, "Settings")); var settings = settingColumns.First;
         Section(settings, "Paths and runtime");
@@ -382,7 +379,13 @@ internal sealed partial class MainForm : LauncherForm
             seatKeyButtons[i].Click += (_, _) => { capturingSeatKey = index; seatKeyButtons[index].Text = "Press a key…"; notice.Text = $"Press the new key for {SeatKeys.Actions[index]}, or Escape to cancel."; };
             seatKeyButtons[i].LostFocus += (_, _) => { if (capturingSeatKey == index) { capturingSeatKey = -1; UpdateSeatKeys(); } };
         }
-        defaultSeatKeys.Click += (_, _) => { seatKeys = SeatKeys.Parse(SeatKeys.Default); UpdateSeatKeys(); ChoiceEdited(); notice.Text = "Seat keys reset to Tab and the arrow keys. Save settings or launch to keep them."; };
+        defaultSeatKeys.Click += (_, _) =>
+        {
+            seatKeys = SeatKeys.Parse(SeatKeys.Default); UpdateSeatKeys();
+            ShowPanelControls(Current with { PanelPad = PanelPad.Default });
+            ChoiceEdited();
+            notice.Text = "Panel keys and controller buttons reset (Tab, the arrows, - and +, H; left stick click, D-pad, LB / RB, LT / RT, X, A, B, Y). Save settings or launch to keep them.";
+        };
         foreach (var value in new[] { seatRight, seatForward, seatUp }) value.ValueChanged += (_, _) => SeatEdited();
         resetSeat.Click += (_, _) => { applyingSeat = true; seatRight.Value = seatForward.Value = seatUp.Value = 0; applyingSeat = false; SeatEdited(); };
         resetAllSeats.Click += (_, _) =>
@@ -475,7 +478,8 @@ internal sealed partial class MainForm : LauncherForm
         ffbOverride.Checked, ffbStrength.Value, ffbWeight.Value, ffbVibration.Value, graphicsQuality, MsaaChoice,
         diagnosticLogging.Checked, performanceDisplay.Checked, classicColor.Checked,
         (textureFiltering.SelectedItem as Option)?.Id ?? TextureFilters.Sharp, (cockpitLight.SelectedItem as Option)?.Id ?? CockpitLights.Always, chosenTime))) with
-        { HudSize = hudSize.Value, HudRight = hudRight.Value, HudUp = hudUp.Value, VrFieldOfView = vrFieldOfView.Value, VrFieldOfViewCrop = FieldOfViewCrop };
+        { HudSize = hudSize.Value, HudRight = hudRight.Value, HudUp = hudUp.Value, VrFieldOfView = vrFieldOfView.Value, VrFieldOfViewCrop = FieldOfViewCrop,
+          PanelPad = PanelPadChoice, PanelWheel = PanelWheelChoice };
     private string FieldOfViewCrop => (vrFieldOfViewCrop.SelectedItem as Option)?.Id ?? FieldOfView.All;
 
     private void RefreshForceFeedback()
@@ -606,6 +610,7 @@ internal sealed partial class MainForm : LauncherForm
         newCockpitTextures.Checked = choices.NewCockpitTextures;
         runtime.SelectedItem = OpenXrRuntimes.Valid(choices.Runtime) ? choices.Runtime : OpenXrRuntimes.Default; UpdateRuntimeStatus();
         seatKeys = SeatKeys.TryParse(choices.SeatKeys, out var keys) ? keys : SeatKeys.Parse(SeatKeys.Default); UpdateSeatKeys();
+        ShowPanelControls(choices);
         modernInterface.Checked = choices.ModernInterface;
         renderScale.Value = choices.VrRenderScale;
         vrFieldOfViewCrop.SelectedIndex = Math.Max(0, Array.IndexOf(FieldOfView.Crops, choices.VrFieldOfViewCrop));
@@ -631,7 +636,9 @@ internal sealed partial class MainForm : LauncherForm
 
     private void ChoiceEdited()
     {
-        if (Current != saved) notice.Text = "Unsaved changes. Save settings or launch to keep them.";
+        const string unsaved = "Unsaved changes. Save settings or launch to keep them.";
+        if (Current != saved) notice.Text = unsaved;
+        else if (notice.Text == unsaved) notice.Text = ""; // several choices applied one by one match again
         EnableActions();
     }
 
@@ -738,6 +745,7 @@ internal sealed partial class MainForm : LauncherForm
         runtime.Enabled = !testing && !supervising && !recovering;
         foreach (var button in seatKeyButtons) button.Enabled = !testing && !supervising && !recovering;
         defaultSeatKeys.Enabled = !testing && !supervising && !recovering;
+        EnablePanelControls(!testing && !supervising && !recovering);
         seatCar.Enabled = seatRight.Enabled = seatForward.Enabled = seatUp.Enabled = resetSeat.Enabled = resetAllSeats.Enabled =
             !testing && !supervising && !recovering && catalog.Cars.Count > 0;
         installCockpitTextures.Enabled = installCockpitFile.Enabled = idle && !cockpitTextureBusy && !cockpitTexturesInstalled;
@@ -1125,6 +1133,12 @@ internal sealed partial class MainForm : LauncherForm
         var key = (int)(keyData & Keys.KeyCode);
         var index = capturingSeatKey;
         if (key == (int)Keys.Escape) { capturingSeatKey = -1; UpdateSeatKeys(); notice.Text = "Seat key unchanged."; return true; }
+        if (key == (int)Keys.Back && index >= SeatKeys.Required)
+        {
+            seatKeys[index] = 0; capturingSeatKey = -1; UpdateSeatKeys(); ChoiceEdited();
+            notice.Text = $"{SeatKeys.Actions[index]}: no key. Save settings or launch to keep it.";
+            return true;
+        }
         if (key is (int)Keys.ControlKey or (int)Keys.Menu or (int)Keys.ShiftKey) return true;
         if (!SeatKeys.ValidKey(key) || (keyData & (Keys.Control | Keys.Alt | Keys.Shift)) != 0) { notice.Text = "Choose another key: one key without Ctrl, Alt or Shift; Enter, Esc and Backspace are the panel's own."; return true; }
         var other = Array.IndexOf(seatKeys, key);
@@ -1235,10 +1249,10 @@ internal sealed partial class MainForm : LauncherForm
         tips.SetToolTip(skipIntro, "On: the game's two startup logo videos are skipped when it starts in VR. Applies to the next VR launch.");
         tips.SetToolTip(intro3d, "On: the camera shots before a race starts are shown in 3D around you, without the game's 2D info panel and wipes. Off: they play on the screen ahead of you. Finish cameras and results always use the screen. Applies to the next VR launch.");
         tips.SetToolTip(screenDistance, "How far ahead of your seat the screen for videos, loading and menus appears, 1.5–6 m in 0.5 m steps. Default: 1.5 m. Applies to the next VR launch.");
-        tips.SetToolTip(hudDistance, "How far ahead of your seat the HUD appears, 0.4–20 m in 0.1 m steps. Its apparent size stays the same. Default: 1 m. Applies to the next VR launch.");
-        tips.SetToolTip(hudSize, "The HUD's apparent size, 25–150% in 5% steps. Default: 100%. Applies to the next VR launch.");
-        tips.SetToolTip(hudUp, "Moves the HUD up or down from straight ahead, −60 to +40 cm. Default: 0. Applies to the next VR launch.");
-        tips.SetToolTip(hudRight, "Moves the HUD left or right, −60 to +60 cm. Default: 0. Applies to the next VR launch.");
+        tips.SetToolTip(hudDistance, "How far ahead of your seat the HUD appears, 0.15–20 m in 0.05 m steps. Its apparent size stays the same. Default: 1 m. Applies to the next VR launch.");
+        tips.SetToolTip(hudSize, "The HUD's apparent size, 10–200% in 5% steps. Default: 100%. Applies to the next VR launch.");
+        tips.SetToolTip(hudUp, "Moves the HUD up or down from straight ahead, −100 to +60 cm. Default: 0. Applies to the next VR launch.");
+        tips.SetToolTip(hudRight, "Moves the HUD left or right, −100 to +100 cm. Default: 0. Applies to the next VR launch.");
     }
     private static CheckBox HudPart(string name, string text) => new() { Name = name, AccessibleName = text, Text = text, Checked = true, AutoSize = true, Margin = new Padding(0, 0, 16, 4) };
 

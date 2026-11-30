@@ -10,9 +10,9 @@ namespace GRIDAutosportVR;
 
 internal readonly record struct HudPlacement(decimal Distance, int Size, int Right, int Up)
 {
-    // As bridge_api.h's HudPlacement; the distance in metres, 0.1 m steps.
-    public const decimal MinDistance = 0.4m, MaxDistance = 20m;
-    public const int MinSize = 25, MaxSize = 150, SizeStep = 5, MaxRight = 60, MinUp = -60, MaxUp = 40;
+    // As bridge_api.h's HudPlacement; the distance in metres, 0.05 m steps.
+    public const decimal MinDistance = 0.15m, MaxDistance = 20m;
+    public const int MinSize = 10, MaxSize = 200, SizeStep = 5, MaxRight = 100, MinUp = -100, MaxUp = 60;
     public static readonly HudPlacement Default = new(1m, 100, 0, 0);
     public bool Valid => DistanceSlider.ValidHud(Distance) && Size is >= MinSize and <= MaxSize && Size % SizeStep == 0 &&
         Right is >= -MaxRight and <= MaxRight && Up is >= MinUp and <= MaxUp;
@@ -24,7 +24,7 @@ internal static class HudPlacementFile
     public static string FilePath => Path.Combine(LauncherSettings.DataDirectory, "hud-placement.txt");
 
     // The saved placement, or null when there is none or it cannot be used (then settings.json's applies).
-    // The renderer's steps are the launcher's (10 cm, 5%, 1 cm); other values are rounded to them.
+    // The renderer's steps are the launcher's (5 or 10 cm, 5%, 1 cm); other values are rounded to them.
     public static HudPlacement? Read(string? file = null)
     {
         file ??= FilePath;
@@ -39,7 +39,7 @@ internal static class HudPlacementFile
                 var numbers = new int[4];
                 for (var i = 0; i < 4; ++i)
                     if (!int.TryParse(parts[i], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out numbers[i])) return null;
-                var placement = new HudPlacement(Math.Round(numbers[0] / 10m, MidpointRounding.AwayFromZero) / 10m,
+                var placement = new HudPlacement(Math.Round(numbers[0] / 5m, MidpointRounding.AwayFromZero) * 5m / 100m,
                     (int)Math.Round(numbers[1] / (double)HudPlacement.SizeStep, MidpointRounding.AwayFromZero) * HudPlacement.SizeStep, numbers[2], numbers[3]);
                 return placement.Valid ? placement : null;
             }

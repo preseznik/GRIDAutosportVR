@@ -191,7 +191,8 @@ internal static partial class VrPlaySession
          .. TextureFilters.Argument(choices.TextureFiltering) is { } filter ? new[] { filter } : [],
          .. choices.ForceFeedbackArgument is { } ffb ? new[] { ffb } : [],
          .. cockpitPack is not null ? new[] { "-gasvrcockpittextures=replace:" + cockpitPack } : [],
-         "-gasvrseatkeys=" + choices.SeatKeys,
+         "-gasvrseatkeys=" + choices.SeatKeys, PanelPad.Argument(choices.PanelPad),
+         .. PanelWheel.Any(choices.PanelWheel) ? new[] { "-gasvrpanelwheel=1" } : [],
          .. session && Difficulty.Argument(choices) is { } difficulty ? new[] { difficulty } : [],
          .. session ? new[] { "-benchmarkAttract", SessionFile(id) } : [],
          .. claim is { Count: > 0 } ? new[] { "-gasvrdevice=" + string.Join(',', claim) } : []];
@@ -355,6 +356,8 @@ internal static partial class VrPlaySession
                     if (steam is null) throw new IOException((build.ThroughSteam ? "Steam" : "Windows") + " could not start GRID Autosport.");
                 using var recenterWatch = !desktop && choices.RecenterDevice is { } recenterDevice
                     ? DeviceRecenter.Watch(SessionFolder(id), recenterDevice, message => Record(id, message)) : null;
+                using var panelWatch = !desktop && PanelWheel.Any(choices.PanelWheel)
+                    ? PanelWheel.Watch(SessionFolder(id), PanelWheel.Parse(choices.PanelWheel), message => Record(id, message)) : null;
                 var exitCode = WaitForGame(folder, id, requested, build, desktop);
                 if (profileRequest is not null) CheckProfileReceipt(id);
                 if (desktop) return exitCode;

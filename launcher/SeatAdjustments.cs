@@ -64,20 +64,25 @@ internal static class SeatAdjustments
     private static int Clamp(int value) => Math.Clamp(value, -SeatOffset.Limit, SeatOffset.Limit);
 }
 
-// The in-game seat panel's five keys (Windows virtual-key codes): open / close, up, down, back,
-// forward. Shift turns back / forward into left / right; Enter, Esc and Backspace are the panel's own.
+// The in-game seat / HUD panel's keyboard keys (Windows virtual-key codes), one per PanelControls action
+// up to the HUD page: open / close, up, down, back, forward, left, right, smaller, larger, HUD page. The
+// first five are always bound; the others may be none (0). Shift turns back / forward into left /
+// right; Enter, Esc and Backspace are the panel's own save, cancel and reset. Settings from 0.2.9 and
+// earlier have the first five only; the others then take their defaults.
 internal static class SeatKeys
 {
-    public const string Default = "9,38,40,37,39"; // Tab and the arrow keys, as GRID2VR.
-    public static readonly string[] Actions = ["Open / close panel", "Seat up", "Seat down", "Seat back", "Seat forward"];
+    public const string Default = "9,38,40,37,39,0,0,189,187,72"; // Tab, the arrows, none, none, -, +, H.
+    public const int Count = 10, Required = 5;
+    public static string[] Actions => PanelControls.Actions[..Count];
     private static readonly int[] Reserved = [(int)Keys.Return, (int)Keys.Escape, (int)Keys.Back, (int)Keys.ShiftKey,
         (int)Keys.ControlKey, (int)Keys.Menu, (int)Keys.LWin, (int)Keys.RWin, (int)Keys.LShiftKey, (int)Keys.RShiftKey];
 
     public static int[] Parse(string value)
     {
         var parts = value.Split(',');
-        if (parts.Length != Actions.Length) throw new FormatException("Seat keys need five keys.");
+        if (parts.Length != Required && parts.Length != Count) throw new FormatException("Seat keys need five or ten keys.");
         var keys = parts.Select(p => int.Parse(p, NumberStyles.None, CultureInfo.InvariantCulture)).ToArray();
+        if (keys.Length == Required) keys = [.. keys, .. Default.Split(',').Skip(Required).Select(p => int.Parse(p, CultureInfo.InvariantCulture))];
         if (!Valid(keys)) throw new FormatException("Unsupported seat keys.");
         return keys;
     }
@@ -87,12 +92,15 @@ internal static class SeatKeys
         catch (FormatException) { keys = []; return false; }
         catch (OverflowException) { keys = []; return false; }
     }
-    public static bool Valid(int[] keys) => keys.Length == Actions.Length && keys.All(ValidKey) && keys.Distinct().Count() == keys.Length;
-    public static bool ValidKey(int key) => RecenterShortcut.ValidKey(key) && !Reserved.Contains(key);
+    public static bool Valid(int[] keys) => keys.Length == Count && keys.Select((k, i) => k == 0 ? i >= Required : ValidKey(k)).All(ok => ok) &&
+        keys.Where(k => k != 0).Distinct().Count() == keys.Count(k => k != 0);
+    // The recenter shortcut's keys, and the punctuation keys (- and + among them; 186-192, 219-222).
+    public static bool ValidKey(int key) => (RecenterShortcut.ValidKey(key) || key is >= 186 and <= 192 or >= 219 and <= 222) && !Reserved.Contains(key);
     public static string Format(int[] keys) => string.Join(',', keys.Select(k => k.ToString(CultureInfo.InvariantCulture)));
     public static string Label(int key) => key switch
     {
-        (int)Keys.Prior => "Page Up", (int)Keys.Next => "Page Down", (int)Keys.Up => "Up arrow", (int)Keys.Down => "Down arrow",
-        (int)Keys.Left => "Left arrow", (int)Keys.Right => "Right arrow", _ => ((Keys)key).ToString(),
+        0 => "None", (int)Keys.Prior => "Page Up", (int)Keys.Next => "Page Down", (int)Keys.Up => "Up arrow", (int)Keys.Down => "Down arrow",
+        (int)Keys.Left => "Left arrow", (int)Keys.Right => "Right arrow", (int)Keys.OemMinus => "-", (int)Keys.Oemplus => "+",
+        _ => ((Keys)key).ToString(),
     };
 }

@@ -486,6 +486,16 @@ DWORD WINAPI testPadGetState(DWORD user, XINPUT_STATE* state) {
     state->Gamepad = pad;
     return ERROR_SUCCESS;
 }
+// The game's XInputGetState in VR play: the test pad on controller 0 (-gasvrtestpad=1), and no
+// controller input while the seat panel has it (seat.cpp: the panel's controller buttons).
+DWORD WINAPI gameGetState(DWORD user, XINPUT_STATE* state) {
+    const DWORD result = testPad ? testPadGetState(user, state) : stockXInputGetState(user, state);
+    if (result == ERROR_SUCCESS && state && AutosportSeatWithholdsPad()) {
+        state->Gamepad = {};
+        state->dwPacketNumber ^= 0x40000000; // differs from the real packet, so the game takes it
+    }
+    return result;
+}
 DWORD WINAPI testPadCapabilities(DWORD user, DWORD flags, XINPUT_CAPABILITIES* caps) {
     if (user != 0 || !caps) return stockXInputGetCapabilities(user, flags, caps);
     *caps = {};
@@ -516,13 +526,19 @@ HWND WINAPI testFocus() { HWND own = ownWindow(); return own ? own : stockFocus(
 
 void hookTestPad() {
     static bool attempted;
-    if (attempted || !testPad || !adapterReady || !directory[0]) return;
+    if (attempted || !(testPad || (regularPlay && headset)) || !adapterReady || !directory[0]) return;
     attempted = true;
+    if (!testPad) {
+        const bool state = hookImport("xinput1_3.dll", nullptr, reinterpret_cast<void*>(&gameGetState),
+                                      reinterpret_cast<void**>(&stockXInputGetState), 2);
+        AutosportLog("Controller filter for the seat panel state=%d", state);
+        return;
+    }
     const bool windows = hookImport("user32.dll", "GetForegroundWindow", reinterpret_cast<void*>(&testForeground), reinterpret_cast<void**>(&stockForeground)) &&
                          hookImport("user32.dll", "GetActiveWindow", reinterpret_cast<void*>(&testActive), reinterpret_cast<void**>(&stockActive)) &&
                          hookImport("user32.dll", "GetFocus", reinterpret_cast<void*>(&testFocus), reinterpret_cast<void**>(&stockFocus));
     AutosportLog("Test pad foreground report=%d", windows);
-    const bool state = hookImport("xinput1_3.dll", nullptr, reinterpret_cast<void*>(&testPadGetState),
+    const bool state = hookImport("xinput1_3.dll", nullptr, reinterpret_cast<void*>(&gameGetState),
                                   reinterpret_cast<void**>(&stockXInputGetState), 2);
     const bool caps = hookImport("xinput1_3.dll", nullptr, reinterpret_cast<void*>(&testPadCapabilities),
                                  reinterpret_cast<void**>(&stockXInputGetCapabilities), 4);
@@ -642,6 +658,29 @@ bool AutosportFieldOfView(float& x, float& y) {
 }
 bool AutosportHudFollowsView() { return uiComparison ? captures == 1 : hudFollowsView; }
 bool AutosportHudParts(unsigned& mask) { mask = hudParts; return hudPartsForced; }
+bool AutosportPadState(unsigned long user, unsigned long& state) {
+    if (user > 3) return false;
+    XINPUT_GAMEPAD pad{};
+    if (testPad && user == 0) pad = testPadRead();
+    else {
+        // A missing controller is slow to ask about: retried every 2 s.
+        static ULONGLONG retryAt[4];
+        static XInputGetStateFn direct;
+        const ULONGLONG now = GetTickCount64();
+        if (now < retryAt[user]) return false;
+        XInputGetStateFn get = stockXInputGetState;
+        if (!get) {
+            if (!direct) if (HMODULE xinput = LoadLibraryW(L"xinput1_3.dll"))
+                direct = reinterpret_cast<XInputGetStateFn>(GetProcAddress(xinput, MAKEINTRESOURCEA(2)));
+            get = direct;
+        }
+        XINPUT_STATE current{};
+        if (!get || get(user, &current) != ERROR_SUCCESS) { retryAt[user] = now + 2000; return false; }
+        pad = current.Gamepad;
+    }
+    state = pad.wButtons | (pad.bLeftTrigger > 128 ? 0x10000u : 0u) | (pad.bRightTrigger > 128 ? 0x20000u : 0u);
+    return true;
+}
 float AutosportHudDistance() { return hudDistanceCm.load() / 100.f; }
 HudPlacement AutosportHudPlacement() { return {hudDistanceCm.load(), hudSizePercent.load(), hudRightCm.load(), hudUpCm.load()}; }
 bool AutosportSetHudPlacement(const HudPlacement& placement) {

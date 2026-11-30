@@ -167,14 +167,42 @@ internal static class SelfTests
         Check(SeatAdjustments.Load(seats) is { Count: 1 } clamped && clamped["r8l"] == new SeatOffset(500, -500, 1));
         Check(Throws<ArgumentException>(() => SeatAdjustments.Save(new Dictionary<string, SeatOffset> { ["sls"] = new(501, 0, 0) }, seats)));
         // Seat keys: five distinct single keys; the panel's own Enter / Esc / Backspace and modifiers are refused.
-        Check(SeatKeys.Parse(SeatKeys.Default).SequenceEqual([9, 38, 40, 37, 39]));
+        Check(SeatKeys.Parse(SeatKeys.Default).SequenceEqual([9, 38, 40, 37, 39, 0, 0, 189, 187, 72]));
         Check(!SeatKeys.TryParse("9,38,40,37", out _) && !SeatKeys.TryParse("9,38,40,37,37", out _) && !SeatKeys.TryParse("13,38,40,37,39", out _) &&
               !SeatKeys.TryParse("9,38,40,37,16", out _) && !SeatKeys.TryParse("9,38,40,37,x", out _));
-        Check(SeatKeys.TryParse("73,33,34,74,76", out var custom) && SeatKeys.Format(custom) == "73,33,34,74,76");
+        Check(SeatKeys.TryParse("73,33,34,74,76", out var custom) && SeatKeys.Format(custom) == "73,33,34,74,76,0,0,189,187,72"); // 0.2.9 and earlier: five keys
         LauncherSettings.Save(new Choices(SeatKeys: "73,33,34,74,76"), file);
-        Check(LauncherSettings.Load(file).SeatKeys == "73,33,34,74,76");
+        Check(LauncherSettings.Load(file).SeatKeys == "73,33,34,74,76,0,0,189,187,72");
         Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(SeatKeys: "73,33,34,74,76"), null).Contains("-gasvrseatkeys=73,33,34,74,76"));
         Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(SeatKeys: "9,9,9,9,9"), file)));
+        // Panel keys: ten, the last five optional (0); punctuation allowed; duplicates refused.
+        Check(SeatKeys.TryParse("9,38,40,37,39,90,88,0,0,0", out var optional) && optional[7] == 0 &&
+              !SeatKeys.TryParse("0,38,40,37,39,0,0,189,187,72", out _) && !SeatKeys.TryParse("9,38,40,37,39,72,0,189,187,72", out _) &&
+              SeatKeys.TryParse("9,38,40,37,39,219,221,189,187,72", out _));
+        // Panel controller buttons: one per action, none allowed, no button twice; one hex mask each for the bridge.
+        Check(PanelPad.Parse(PanelPad.Default).Length == PanelControls.Count && PanelPad.Argument(PanelPad.Default) == "-gasvrpanelpad=40,1,2,4,8,100,200,10000,20000,4000,1000,2000,8000");
+        Check(PanelPad.TryParse("ls,up,down,left,right,none,none,lt,rt,x,a,b,none", out _) && !PanelPad.TryParse("ls,up,down,left,right,lb,lb,lt,rt,x,a,b,y", out _) &&
+              !PanelPad.TryParse("ls,up", out _) && !PanelPad.TryParse("ls,up,down,left,right,lb,rb,lt,rt,x,a,b,zz", out _));
+        // Panel wheel buttons: a binding or null per action, "" for none; validated; held actions as a mask.
+        var wheelId = "{6F1D2B60-D5A0-11CF-BFC7-444553540000}";
+        var wheelType = "{C262046D-0000-0000-0000-504944564944}";
+        var wheelBindings = new DrivingBinding?[PanelControls.Count];
+        wheelBindings[1] = new DrivingBinding { Action = "Seat panel: Up", Device = "G29", DeviceId = wheelId, DeviceType = wheelType, Input = "di_dpad_0_up" };
+        wheelBindings[10] = new DrivingBinding { Action = "Seat panel: Save and close", Device = "G29", DeviceId = wheelId, DeviceType = wheelType, Input = "di_button_3" };
+        var wheelJson = PanelWheel.Format(wheelBindings);
+        Check(PanelWheel.Format(new DrivingBinding?[PanelControls.Count]) == "" && !PanelWheel.Any("") && PanelWheel.Any(wheelJson) &&
+              PanelWheel.Parse(wheelJson)[10] == wheelBindings[10] && PanelWheel.Parse(wheelJson)[0] is null);
+        Check(PanelWheel.Held(wheelBindings, b => b.Input == "di_button_3") == 1 << 10 && PanelWheel.Held(wheelBindings, _ => true) == (1 << 1 | 1 << 10));
+        Check(Throws<System.Text.Json.JsonException>(() => PanelWheel.Parse("[null]")) &&
+              Throws<System.Text.Json.JsonException>(() => PanelWheel.Parse(PanelWheel.Format([.. wheelBindings[..12], wheelBindings[1]! with { Input = "di_axis_x" }]))));
+        var panelChoices = new Choices(PanelPad: "ls,up,down,left,right,none,none,lt,rt,x,a,b,none", PanelWheel: wheelJson, SeatKeys: "9,38,40,37,39,90,88,0,0,0");
+        LauncherSettings.Save(panelChoices, file);
+        Check(LauncherSettings.Load(file) == panelChoices);
+        Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(PanelPad: "ls,ls,down,left,right,lb,rb,lt,rt,x,a,b,y"), file)));
+        var panelArguments = VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", panelChoices, null);
+        Check(panelArguments.Contains("-gasvrpanelwheel=1") && panelArguments.Contains("-gasvrseatkeys=9,38,40,37,39,90,88,0,0,0") &&
+              panelArguments.Contains("-gasvrpanelpad=40,1,2,4,8,0,0,10000,20000,4000,1000,2000,0"));
+        Check(!VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(), null).Contains("-gasvrpanelwheel=1"));
         LauncherSettings.Save(new Choices(), file);
         LauncherSettings.Save(new Choices(NewCockpitTextures: true), file);
         Check(LauncherSettings.Load(file).NewCockpitTextures);
@@ -220,15 +248,15 @@ internal static class SelfTests
         Check(hudChoices.HudParts == 1 + 4 + 16 && (new Choices(HudShow: false)).HudParts == 30);
         LauncherSettings.Save(hudChoices, file);
         Check(LauncherSettings.Load(file) == hudChoices);
-        Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(HudDistance: 1.25m), file)));
+        Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(HudDistance: 1.23m), file)));
         Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(ScreenDistance: 7m), file)));
         // HUD placement: distance from 0.4 m in 0.1 m steps, size, height and sideways round-trip and are validated.
         var placed = new Choices(HudDistance: 0.7m, HudSize: 35, HudRight: -12, HudUp: -25);
         LauncherSettings.Save(placed, file);
         Check(LauncherSettings.Load(file) == placed && placed.Hud == new HudPlacement(0.7m, 35, -12, -25));
         Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(HudSize: 33), file)) &&
-              Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(HudUp: 45), file)) &&
-              Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(HudDistance: 0.3m), file)));
+              Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(HudUp: 65), file)) &&
+              Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(HudDistance: 0.1m), file)));
         // hud-placement.txt, shared with the seat panel: written with the launcher's own settings and
         // read in their place; a test settings file neither writes nor reads it.
         Check(!File.Exists(HudPlacementFile.FilePath));
@@ -237,15 +265,15 @@ internal static class SelfTests
         File.WriteAllText(HudPlacementFile.FilePath, "# saved in the cockpit\n120 60 5 -30\n");
         Check(LauncherSettings.Load().Hud == new HudPlacement(1.2m, 60, 5, -30) && LauncherSettings.Load(file).Hud == placed.Hud);
         File.WriteAllText(HudPlacementFile.FilePath, "47 62 0 0\n");
-        Check(HudPlacementFile.Read() == new HudPlacement(0.5m, 60, 0, 0)); // rounded to the launcher's steps
-        foreach (var unusable in new[] { "30 100 0 0", "100 100 0 50", "100 200 0 0", "100 100", "a b c d", "" })
+        Check(HudPlacementFile.Read() == new HudPlacement(0.45m, 60, 0, 0)); // rounded to the launcher's steps
+        foreach (var unusable in new[] { "10 100 0 0", "100 100 0 70", "100 250 0 0", "100 100", "a b c d", "" })
         {
             File.WriteAllText(HudPlacementFile.FilePath, unusable);
             Check(HudPlacementFile.Read() is null && LauncherSettings.Load().Hud == placed.Hud, unusable);
         }
         File.Delete(HudPlacementFile.FilePath);
         File.Delete(LauncherSettings.SettingsPath);
-        foreach (var bad in new[] { "{\"hudDistance\": 0.3}", "{\"hudSize\": 20}", "{\"hudSize\": 155}", "{\"hudUp\": 41}", "{\"hudRight\": -61}", "{\"hudRight\": 1.5}", "{\"hudDistance\": 20.5}", "{\"hudDistance\": 2.25}", "{\"hudDistance\": \"2\"}", "{\"hudShow\": 1}", "{\"screenDistance\": 1}", "{\"screenDistance\": 6.5}", "{\"screenDistance\": 2.2}", "{\"intro3d\": \"yes\"}", "{\"skipIntro\": 1}", "{\"forceFeedbackOverride\": 1}", "{\"forceFeedbackWeight\": 0}", "{\"forceFeedbackStrength\": -1}", "{\"forceFeedbackVibration\": 101}", "{\"forceFeedbackStrength\": 50.5}" })
+        foreach (var bad in new[] { "{\"hudDistance\": 0.1}", "{\"hudSize\": 5}", "{\"hudSize\": 205}", "{\"hudUp\": 61}", "{\"hudRight\": -101}", "{\"hudRight\": 1.5}", "{\"hudDistance\": 20.5}", "{\"hudDistance\": 2.23}", "{\"hudDistance\": \"2\"}", "{\"hudShow\": 1}", "{\"screenDistance\": 1}", "{\"screenDistance\": 6.5}", "{\"screenDistance\": 2.2}", "{\"intro3d\": \"yes\"}", "{\"skipIntro\": 1}", "{\"forceFeedbackOverride\": 1}", "{\"forceFeedbackWeight\": 0}", "{\"forceFeedbackStrength\": -1}", "{\"forceFeedbackVibration\": 101}", "{\"forceFeedbackStrength\": 50.5}" })
         {
             File.WriteAllText(file, bad);
             Check(Throws<JsonException>(() => LauncherSettings.Load(file)));
@@ -366,7 +394,8 @@ internal static class SelfTests
         Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(HudFollowView: true), (3072, 3264)).SequenceEqual(
             ["-applaunch", "255220", "-gasvrplay=0123456789abcdef0123456789abcdef", "-gasvrmode=openxr", "-gasvrhudfollow=1",
              "-gasvrrecenterkey=121", "-gasvrrecentermods=0", "-gasvrkeephorizon=1", "-gasvreyesize=3072x3264", "-gasvrcockpit=1",
-             "-gasvrhudparts=31", "-gasvrhuddistance=100", "-gasvrhudsize=100", "-gasvrhudoffset=0,0", "-gasvrscreendistance=150", "-gasvrnightcockpit=2", "-gasvrtexturefilter=1", "-gasvrseatkeys=9,38,40,37,39"]));
+             "-gasvrhudparts=31", "-gasvrhuddistance=100", "-gasvrhudsize=100", "-gasvrhudoffset=0,0", "-gasvrscreendistance=150", "-gasvrnightcockpit=2", "-gasvrtexturefilter=1", "-gasvrseatkeys=9,38,40,37,39,0,0,189,187,72",
+             "-gasvrpanelpad=40,1,2,4,8,100,200,10000,20000,4000,1000,2000,8000"]));
         var hudArguments = VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(HudShow: false, HudMinimap: false, HudDistance: 12.5m), null);
         Check(hudArguments.Contains("-gasvrhudparts=26") && hudArguments.Contains("-gasvrhuddistance=1250"));
         var placedArguments = VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(HudDistance: 0.6m, HudSize: 40, HudRight: -8, HudUp: -22), null);
@@ -733,7 +762,7 @@ internal static class SelfTests
         Check(!Find<Button>(form, "EndSession").Visible); // Only while a VR session runs.
         Check(Find<SelectableStatusText>(form, "SessionStatus").Text.Contains("Steam folder"));
         var sections = form.SectionHeaders.Select(h => h.Title).ToArray();
-        Check(sections.SequenceEqual(["Session", "Before you launch", "Practice and Race", "Graphics preset", "VR rendering", "Desktop", .. CockpitTexturePack.Current is null ? Array.Empty<string>() : ["Cockpit textures"], "VR HUD", "VR screen", "Quality settings", "Keyboard shortcuts", "Controller / wheel recenter", "Recenter alignment", "Driving controls", "Force feedback", "Seat position", "Seat keys", "Paths and runtime", "Diagnostics", "Headset check", "VR compatibility", "Launcher preferences", "Career profiles", "Play", "Performance", "Controls & comfort"]));
+        Check(sections.SequenceEqual(["Session", "Before you launch", "Practice and Race", "Graphics preset", "VR rendering", "Desktop", .. CockpitTexturePack.Current is null ? Array.Empty<string>() : ["Cockpit textures"], "VR HUD", "VR screen", "Quality settings", "Keyboard shortcuts", "Controller / wheel recenter", "Recenter alignment", "Driving controls", "Force feedback", "Seat position", "Panel controls", "Paths and runtime", "Diagnostics", "Headset check", "VR compatibility", "Launcher preferences", "Career profiles", "Play", "Performance", "Controls & comfort"]));
         Check(Find<Button>(form, "RecenterKey").Text == "F10" && Find<Label>(form, "RecenterHint").Text.Contains("Press F10"));
         Check(Find<Label>(form, "VrResolutionSummary").Text.Contains("Refresh headset"));
         { var runtimes = Find<ComboBox>(form, "VrRuntime"); Check(runtimes.GetItemText(OpenXrRuntimes.Default) == "OpenXR (system Default)" && runtimes.GetItemText(OpenXrRuntimes.Vdxr) == "VDXR"); }

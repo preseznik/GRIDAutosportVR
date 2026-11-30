@@ -47,8 +47,8 @@ float AutosportHudDistance();
 // changes it while the race runs.
 struct HudPlacement {
     int distance, size, right, up; // centimetres, percent, centimetres, centimetres
-    static constexpr int MinDistance = 40, MaxDistance = 2000, MinSize = 25, MaxSize = 150;
-    static constexpr int MaxRight = 60, MinUp = -60, MaxUp = 40;
+    static constexpr int MinDistance = 15, MaxDistance = 2000, MinSize = 10, MaxSize = 200;
+    static constexpr int MaxRight = 100, MinUp = -100, MaxUp = 60;
     bool Valid() const {
         return distance >= MinDistance && distance <= MaxDistance && size >= MinSize && size <= MaxSize &&
                right >= -MaxRight && right <= MaxRight && up >= MinUp && up <= MaxUp;
@@ -56,10 +56,23 @@ struct HudPlacement {
 };
 HudPlacement AutosportHudPlacement();
 bool AutosportSetHudPlacement(const HudPlacement& placement);
-// The seat panel while it is open: car name, millimetres, Shift held (sideways), the five keys
-// (panel, up, down, back, forward), a version that changes whenever any of it does, and its HUD page
-// (shown, available with the fixed HUD, the live placement).
-struct SeatPanelState { wchar_t name[96]; int right, up, forward; bool sideways; UINT keys[5]; unsigned version;
+// The seat / HUD panel's actions (seat.cpp), in the order of -gasvrseatkeys (the first ten: the
+// keyboard's own; save, cancel and reset are Enter, Esc and Backspace there) and -gasvrpanelpad.
+enum PanelAction { PanelOpen, PanelUp, PanelDown, PanelBack, PanelForward, PanelLeft, PanelRight, PanelSmaller,
+                   PanelLarger, PanelPage, PanelSave, PanelCancel, PanelReset, PanelActionCount };
+constexpr int PanelKeyCount = 10;
+// Each frame (xr_bridge): the controllers' and the wheel's panel actions.
+void AutosportSeatPoll();
+// While the panel is open (and until its controller buttons are released) the game sees no controller.
+bool AutosportSeatWithholdsPad();
+// Controller USER's buttons as the bridge reads them (XINPUT_GAMEPAD wButtons, 0x10000 left trigger,
+// 0x20000 right trigger), unaffected by what the game is shown; false when it is not connected.
+bool AutosportPadState(unsigned long user, unsigned long& state);
+// The seat panel while it is open: car name, millimetres, Shift held (sideways), the keyboard keys and
+// controller masks per action, a controller seen, wheel buttons watched, a version that changes
+// whenever any of it does, and its HUD page (shown, available with the fixed HUD, the live placement).
+struct SeatPanelState { wchar_t name[96]; int right, up, forward; bool sideways; UINT keys[PanelKeyCount];
+                        unsigned long pad[PanelActionCount]; bool padSeen, wheel; unsigned version;
                         bool hudPage, hudFixed; HudPlacement hud; };
 bool AutosportSeatPanel(SeatPanelState& state);
 // Paints the seat panel (GRID2VR's layout, or its HUD page) into premultiplied BGRA pixels (seat_panel.cpp).
