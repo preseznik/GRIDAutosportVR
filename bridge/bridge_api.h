@@ -36,17 +36,34 @@ void AutosportSeatCar(const char* id);
 bool AutosportSeatOffset(float (&metres)[3]);
 bool AutosportSeatBlocksKey(UINT vk);
 bool AutosportSeatKey(UINT vk, bool down, bool repeat);
-// The seat panel while it is open: car name, millimetres, Shift held (sideways), the five keys
-// (panel, up, down, back, forward) and a version that changes whenever any of it does.
-struct SeatPanelState { wchar_t name[96]; int right, up, forward; bool sideways; UINT keys[5]; unsigned version; };
-bool AutosportSeatPanel(SeatPanelState& state);
-// Paints the seat panel (GRID2VR's layout) into premultiplied BGRA pixels (seat_panel.cpp).
-bool AutosportPaintSeatPanel(const SeatPanelState& state, BYTE* pixels, UINT width, UINT height);
+// The seat panel (SeatPanelState, AutosportSeatPanel, AutosportPaintSeatPanel) follows HudPlacement.
 // Replaces the LOD selector's apply call (RVA 5FE647): nearby opponents keep their best model in VR.
 void __fastcall AutosportOpponentLodApply(void* manager, void*);
 bool AutosportHudFollowsView();
 bool AutosportHudParts(unsigned& mask);
 float AutosportHudDistance();
+// The seated HUD's placement (launcher Graphics -> VR HUD, the seat panel's HUD page): its distance,
+// its apparent size and its offset right / up of straight ahead, from the seat. Live: the seat panel
+// changes it while the race runs.
+struct HudPlacement {
+    int distance, size, right, up; // centimetres, percent, centimetres, centimetres
+    static constexpr int MinDistance = 40, MaxDistance = 2000, MinSize = 25, MaxSize = 150;
+    static constexpr int MaxRight = 60, MinUp = -60, MaxUp = 40;
+    bool Valid() const {
+        return distance >= MinDistance && distance <= MaxDistance && size >= MinSize && size <= MaxSize &&
+               right >= -MaxRight && right <= MaxRight && up >= MinUp && up <= MaxUp;
+    }
+};
+HudPlacement AutosportHudPlacement();
+bool AutosportSetHudPlacement(const HudPlacement& placement);
+// The seat panel while it is open: car name, millimetres, Shift held (sideways), the five keys
+// (panel, up, down, back, forward), a version that changes whenever any of it does, and its HUD page
+// (shown, available with the fixed HUD, the live placement).
+struct SeatPanelState { wchar_t name[96]; int right, up, forward; bool sideways; UINT keys[5]; unsigned version;
+                        bool hudPage, hudFixed; HudPlacement hud; };
+bool AutosportSeatPanel(SeatPanelState& state);
+// Paints the seat panel (GRID2VR's layout, or its HUD page) into premultiplied BGRA pixels (seat_panel.cpp).
+bool AutosportPaintSeatPanel(const SeatPanelState& state, BYTE* pixels, UINT width, UINT height);
 bool AutosportDiagnosticLogging();
 bool AutosportPerformanceDisplay();
 bool AutosportClassicColor();

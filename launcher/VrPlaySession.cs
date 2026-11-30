@@ -178,6 +178,7 @@ internal static partial class VrPlaySession
          .. eyeSize is { } eye ? new[] { $"-gasvreyesize={eye.Width}x{eye.Height}" } : [],
          .. choices.VrCockpit ? new[] { "-gasvrcockpit=1" } : [],
          "-gasvrhudparts=" + choices.HudParts, "-gasvrhuddistance=" + (int)(choices.HudDistance * 100m),
+         "-gasvrhudsize=" + choices.HudSize, "-gasvrhudoffset=" + choices.HudRight + "," + choices.HudUp,
          "-gasvrscreendistance=" + (int)(choices.ScreenDistance * 100m),
          .. choices.Intro3D ? new[] { "-gasvrintro3d=1" } : [],
          .. choices.SkipIntro ? new[] { "-gasvrskipintro=1" } : [],

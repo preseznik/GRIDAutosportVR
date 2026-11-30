@@ -27,7 +27,10 @@ bool hudFollowsView;
 // info, forced over the profile's own HUD options for this session. Without it the game decides.
 bool hudPartsForced;
 unsigned hudParts;
-float hudDistance = 1.f; // -gasvrhuddistance=CM, 100-2000: the seated HUD plane's distance in metres.
+// The seated HUD's placement (HudPlacement): -gasvrhuddistance=CM (40-2000), -gasvrhudsize=PERCENT
+// (25-150) and -gasvrhudoffset=RIGHT,UP (cm). seat.cpp replaces it from <data>\hud-placement.txt when
+// that file is present, and its panel's HUD page changes it live.
+std::atomic<int> hudDistanceCm{100}, hudSizePercent{100}, hudRightCm{0}, hudUpCm{0};
 float screenDistance = 2.f; // -gasvrscreendistance=CM, 150-600: the seated screen's distance in metres.
 unsigned eyeWidth, eyeHeight;
 bool keepActive = true;
@@ -106,7 +109,16 @@ bool commandSession(wchar_t (&mode)[16], wchar_t (&seconds)[8]) {
     const wchar_t* cmd = GetCommandLineW();
     unsigned number;
     if (numberArg(cmd, L" -gasvrhudparts=", number) && number < 32) { hudPartsForced = true; hudParts = number; }
-    if (numberArg(cmd, L" -gasvrhuddistance=", number) && number >= 100 && number <= 2000) hudDistance = number / 100.f;
+    {
+        HudPlacement hud = AutosportHudPlacement();
+        if (numberArg(cmd, L" -gasvrhuddistance=", number) && number <= 100000) hud.distance = int(number);
+        if (numberArg(cmd, L" -gasvrhudsize=", number) && number <= 1000) hud.size = int(number);
+        if (const wchar_t* offset = wcsstr(cmd, L" -gasvrhudoffset=")) {
+            int right = 0, up = 0;
+            if (swscanf_s(offset, L" -gasvrhudoffset=%d,%d", &right, &up) == 2) { hud.right = right; hud.up = up; }
+        }
+        AutosportSetHudPlacement(hud);
+    }
     if (numberArg(cmd, L" -gasvrscreendistance=", number) && number >= 150 && number <= 600) screenDistance = number / 100.f;
     keepActive = !wcsstr(cmd, L" -gasvrkeepactive=0");
     testPad = wcsstr(cmd, L" -gasvrtestpad=1") != nullptr;
@@ -537,9 +549,9 @@ extern "C" HRESULT WINAPI AutosportCreateDevice(IDXGIAdapter* adapter, D3D_DRIVE
             AutosportConfigureCockpitLightProbe(*device, directory);
         }
     }
-    AutosportLog("D3D11 creation hr=%08lx nativeAdapter=%d device=%p captureRaceSecond=%u practiceSession=%d desktop=%d hudParts=%d:%u hudDistance=%.2f screenDistance=%.2f diagnostics=%d performanceDisplay=%d classicColor=%d",
+    AutosportLog("D3D11 creation hr=%08lx nativeAdapter=%d device=%p captureRaceSecond=%u practiceSession=%d desktop=%d hudParts=%d:%u hudDistance=%.2f hudSize=%d%% hudOffset=%d,%d cm screenDistance=%.2f diagnostics=%d performanceDisplay=%d classicColor=%d",
                  hr, adapterReady, SUCCEEDED(hr) && device ? (void*)*device : nullptr, captureTime, practiceSession, desktopPlay,
-                 hudPartsForced, hudParts, hudDistance, screenDistance, diagnosticLogging, performanceDisplay, classicColor);
+                 hudPartsForced, hudParts, AutosportHudDistance(), hudSizePercent.load(), hudRightCm.load(), hudUpCm.load(), screenDistance, diagnosticLogging, performanceDisplay, classicColor);
     return hr;
 }
 
@@ -608,7 +620,13 @@ bool AutosportEyeSizeRequest(unsigned& width, unsigned& height) {
 }
 bool AutosportHudFollowsView() { return uiComparison ? captures == 1 : hudFollowsView; }
 bool AutosportHudParts(unsigned& mask) { mask = hudParts; return hudPartsForced; }
-float AutosportHudDistance() { return hudDistance; }
+float AutosportHudDistance() { return hudDistanceCm.load() / 100.f; }
+HudPlacement AutosportHudPlacement() { return {hudDistanceCm.load(), hudSizePercent.load(), hudRightCm.load(), hudUpCm.load()}; }
+bool AutosportSetHudPlacement(const HudPlacement& placement) {
+    if (!placement.Valid()) return false;
+    hudDistanceCm = placement.distance; hudSizePercent = placement.size; hudRightCm = placement.right; hudUpCm = placement.up;
+    return true;
+}
 bool AutosportDiagnosticLogging() { return diagnosticLogging; }
 bool AutosportPerformanceDisplay() { return performanceDisplay; }
 bool AutosportClassicColor() { return classicColor; }

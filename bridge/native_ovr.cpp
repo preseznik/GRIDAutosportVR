@@ -122,8 +122,10 @@ bool seatedHud(Matrix& hud, const Matrix& projection, int eye) {
     const Pose& pose = poses[eye];
     const Rotation inverseEye = conjugate(pose.q);
     const Vec adjust = descriptors[eye].viewAdjust; // Eye-to-head offset in eye axes.
-    // Metres; 1 m is GRID2VR's default. Every point scales with it, so the HUD keeps its angular size.
-    const float distance = AutosportHudDistance();
+    // Metres; 1 m is GRID2VR's default. Every point scales with it, so the HUD keeps its angular size;
+    // size scales that angular size, and the offset moves the whole HUD right / up in metres.
+    const HudPlacement place = AutosportHudPlacement();
+    const float distance = place.distance * .01f, size = place.size * .01f, right = place.right * .01f, up = place.up * .01f;
     for (int c = 0; c < 4; ++c) {
         const float w = hud.m[3][c];
         // Convert the authored perspective HUD's clip coordinates to a common seat plane.
@@ -131,8 +133,8 @@ bool seatedHud(Matrix& hud, const Matrix& projection, int eye) {
         // helper, it has no explicit legacy 200-unit HUD disparity term.
         float x = (hud.m[0][c]+cx*w)/sx;
         float y = (hud.m[1][c]+cy*w)/sy;
-        Vec point{distance*x*descriptors[eye].pixelScale[0]/densityX,
-                  distance*y*descriptors[eye].pixelScale[1]/densityY, -distance*w};
+        Vec point{distance*size*x*descriptors[eye].pixelScale[0]/densityX + right*w,
+                  distance*size*y*descriptors[eye].pixelScale[1]/densityY + up*w, -distance*w};
         Vec local = rotate(inverseEye, {point.x-pose.position.x*w, point.y-pose.position.y*w,
                                         point.z-pose.position.z*w});
         local = {local.x+adjust.x*w, local.y+adjust.y*w, local.z+adjust.z*w};

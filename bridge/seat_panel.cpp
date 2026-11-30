@@ -1,6 +1,7 @@
 // The in-game seat panel's picture, GRID2VR's layout (src/seat_panel.cpp there): a 768x1024
 // premultiplied BGRA image with the title, the car, a side view of the seat with red arrows
-// (UP / DOWN / BACK / FORWARD, or LEFT / RIGHT while Shift is held), the offsets and the keys.
+// (UP / DOWN / BACK / FORWARD, or LEFT / RIGHT while Shift is held), the offsets and the keys. Its
+// HUD page (H) shows the HUD as a frame with the same arrows (CLOSER / FURTHER), its placement and keys.
 // xr_bridge uploads it to the panel's OpenXR quad whenever SeatPanelState.version changes.
 #include <windows.h>
 #include <algorithm>
@@ -73,6 +74,36 @@ bool AutosportPaintSeatPanel(const SeatPanelState& state, BYTE* pixels, UINT wid
     keyName(state.keys[0], panelKey); keyName(state.keys[1], up); keyName(state.keys[2], down);
     keyName(state.keys[3], back); keyName(state.keys[4], forward);
     wchar_t line[160];
+    auto arrow = [&](float x, float y, float dx, float dy) {
+        Pen pen(redAccent, 9);
+        g.DrawLine(&pen, x - dx * 23, y - dy * 23, x + dx * 23, y + dy * 23);
+        const PointF triangle[] = {{x + dx * 40, y + dy * 40}, {x + dx * 12 - dy * 20, y + dy * 12 + dx * 20},
+                                   {x + dx * 12 + dy * 20, y + dy * 12 - dx * 20}};
+        g.FillPolygon(&accent, triangle, 3);
+    };
+    if (state.hudPage) {
+        label(L"HUD POSITION", 40, 30, 690, 65, title, white);
+        label(L"For every car", 40, 98, 690, 80, normal, white);
+        swprintf_s(line, L"%s: save & close", panelKey);
+        label(line, 40, 174, 690, 45, normal, accent);
+        // The HUD as a frame with a dial in its corner.
+        Pen framePen(Color(255, 245, 245, 245), 10);
+        g.DrawRectangle(&framePen, 270.f, 350.f, 228.f, 128.f);
+        g.DrawEllipse(&framePen, 430.f, 410.f, 52.f, 52.f);
+        arrow(384, 254, 0, -1); arrow(384, 555, 0, 1); arrow(126, 406, -1, 0); arrow(642, 406, 1, 0);
+        label(L"UP", 356, 286, 90, 45, bold, white);
+        label(L"DOWN", 335, 597, 130, 45, bold, white);
+        label(state.sideways ? L"LEFT" : L"CLOSER", 55, 451, 180, 45, bold, white);
+        label(state.sideways ? L"RIGHT" : L"FURTHER", 550, 451, 205, 45, bold, white);
+        wchar_t h[16], s[16];
+        centimetres(state.hud.up * 10, h); centimetres(state.hud.right * 10, s);
+        swprintf_s(line, L"Distance   %.1f m\nSize         %d%%\nHeight      %s\nSideways   %s", state.hud.distance / 100.0, state.hud.size, h, s);
+        label(line, 175, 640, 550, 190, bold, white);
+        swprintf_s(line, L"%s / %s: height   %s / %s: distance", up, down, back, forward);
+        label(line, 40, 838, 690, 45, normal, white);
+        label(L"Shift: sideways   + / \x2212: size   Enter: save\nEsc: cancel   Backspace: reset   H: seat", 40, 886, 690, 120, normal, white);
+        return g.GetLastStatus() == Ok;
+    }
     label(L"SEAT POSITION", 40, 30, 690, 65, title, white);
     label(state.name, 40, 98, 690, 80, normal, white);
     swprintf_s(line, L"%s: save & close", panelKey);
@@ -82,13 +113,6 @@ bool AutosportPaintSeatPanel(const SeatPanelState& state, BYTE* pixels, UINT wid
     seatPen.SetLineJoin(LineJoinRound); seatPen.SetStartCap(LineCapRound); seatPen.SetEndCap(LineCapRound);
     const PointF seatPoints[] = {{330, 315}, {347, 426}, {364, 480}, {445, 480}, {480, 520}};
     g.DrawLines(&seatPen, seatPoints, 5);
-    auto arrow = [&](float x, float y, float dx, float dy) {
-        Pen pen(redAccent, 9);
-        g.DrawLine(&pen, x - dx * 23, y - dy * 23, x + dx * 23, y + dy * 23);
-        const PointF triangle[] = {{x + dx * 40, y + dy * 40}, {x + dx * 12 - dy * 20, y + dy * 12 + dx * 20},
-                                   {x + dx * 12 + dy * 20, y + dy * 12 - dx * 20}};
-        g.FillPolygon(&accent, triangle, 3);
-    };
     arrow(384, 254, 0, -1); arrow(384, 555, 0, 1); arrow(126, 406, -1, 0); arrow(642, 406, 1, 0);
     label(L"UP", 356, 286, 90, 45, bold, white);
     label(L"DOWN", 335, 597, 130, 45, bold, white);
@@ -100,6 +124,7 @@ bool AutosportPaintSeatPanel(const SeatPanelState& state, BYTE* pixels, UINT wid
     label(line, 175, 670, 550, 145, bold, white);
     swprintf_s(line, L"%s / %s: height   %s / %s: depth", up, down, back, forward);
     label(line, 40, 838, 690, 45, normal, white);
-    label(L"Shift: sideways   Enter: save   Esc: cancel\nBackspace: reset", 40, 886, 690, 120, normal, white);
+    label(state.hudFixed ? L"Shift: sideways   Enter: save   Esc: cancel\nBackspace: reset   H: HUD position"
+                         : L"Shift: sideways   Enter: save   Esc: cancel\nBackspace: reset", 40, 886, 690, 120, normal, white);
     return g.GetLastStatus() == Ok;
 }

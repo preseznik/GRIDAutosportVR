@@ -14,7 +14,15 @@
 // codes) rebinds the five; the default is Tab and the arrow keys. While the panel is open those
 // keys, Shift, Enter, Esc and Backspace are withheld from the game (window messages, Raw Input
 // and GetAsyncKeyState).
+//
+// H switches the panel to its HUD page (with the fixed HUD, launcher Follow view off): up / down move
+// the HUD up and down 1 cm, back / forward bring it 10 cm closer or further, with Shift left and
+// right 1 cm, and + / - make it 5% larger or smaller; the HUD moves as the keys are pressed.
+// Backspace resets the page shown. Enter or the panel key saves both pages: the HUD placement, one
+// for every car, to <data>\hud-placement.txt ("distance size right up": cm, percent, cm, cm), which
+// the launcher's Graphics -> VR HUD reads and writes too; it replaces the launch's -gasvrhud* values.
 #include <windows.h>
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
@@ -34,7 +42,11 @@ std::map<std::string, std::wstring> names;
 wchar_t file[MAX_PATH];
 char car[8];
 Offset live{}, before{};
-bool open, sideways;
+bool open, sideways, hudPage;
+wchar_t hudFile[MAX_PATH];
+HudPlacement hudBefore{};
+constexpr HudPlacement hudDefault{100, 100, 0, 0};
+constexpr int hudDistanceStep = 10, hudSizeStep = 5, hudOffsetStep = 1;
 unsigned version = 1;
 
 bool validCar(const char* id) {
@@ -88,8 +100,51 @@ bool store() {
     return ok && MoveFileExW(temp, file, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
 }
 
+void loadHud() {
+    FILE* f = _wfsopen(hudFile, L"rb", _SH_DENYWR);
+    if (!f) return;
+    char line[128];
+    while (fgets(line, sizeof(line), f)) {
+        if (line[0] == '#') continue;
+        HudPlacement hud{};
+        if (sscanf_s(line, "%d %d %d %d", &hud.distance, &hud.size, &hud.right, &hud.up) == 4) {
+            if (AutosportSetHudPlacement(hud))
+                AutosportLog("HUD placement from hud-placement.txt: %d cm, %d%%, right %d cm, up %d cm", hud.distance, hud.size, hud.right, hud.up);
+            else AutosportLog("HUD placement in hud-placement.txt is out of range; the launch's values stay");
+        }
+        break;
+    }
+    fclose(f);
+}
+
+bool storeHud(const HudPlacement& hud) {
+    wchar_t temp[MAX_PATH];
+    swprintf_s(temp, L"%s.tmp", hudFile);
+    FILE* f = _wfsopen(temp, L"wb", _SH_DENYWR);
+    if (!f) return false;
+    fputs("# GRID Autosport VR HUD placement: distance (cm) size (percent) right (cm) up (cm)\n", f);
+    fprintf(f, "%d %d %d %d\n", hud.distance, hud.size, hud.right, hud.up);
+    const bool ok = fclose(f) == 0;
+    return ok && MoveFileExW(temp, hudFile, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+}
+
+// Moves the live HUD by one key press, kept within its limits.
+void stepHud(int distance, int size, int right, int up) {
+    HudPlacement hud = AutosportHudPlacement();
+    hud.distance = (std::min)((std::max)(hud.distance + distance, HudPlacement::MinDistance), HudPlacement::MaxDistance);
+    hud.size = (std::min)((std::max)(hud.size + size, HudPlacement::MinSize), HudPlacement::MaxSize);
+    hud.right = (std::min)((std::max)(hud.right + right, -HudPlacement::MaxRight), HudPlacement::MaxRight);
+    hud.up = (std::min)((std::max)(hud.up + up, HudPlacement::MinUp), HudPlacement::MaxUp);
+    AutosportSetHudPlacement(hud);
+}
+
+bool hudKey(UINT vk) {
+    return vk == 'H' || vk == VK_OEM_PLUS || vk == VK_OEM_MINUS || vk == VK_ADD || vk == VK_SUBTRACT;
+}
+
 bool blocked(UINT vk) {
     for (UINT key : keys) if (vk == key) return true;
+    if (hudKey(vk)) return true;
     switch (vk) {
     case VK_RETURN: case VK_ESCAPE: case VK_BACK: case VK_SHIFT: case VK_LSHIFT: case VK_RSHIFT: return true;
     default: return false;
@@ -144,7 +199,9 @@ void AutosportSeatConfigure(const wchar_t* sessionFolder) {
     std::lock_guard<std::mutex> guard(lock);
     parseKeys();
     swprintf_s(file, L"%s\\seat-adjustments.txt", data);
+    swprintf_s(hudFile, L"%s\\hud-placement.txt", data);
     load();
+    loadHud();
     loadNames(data);
     const bool raw = AutosportHookGameImport("user32.dll", "GetRawInputData", reinterpret_cast<void*>(&filteredRawData),
                                               reinterpret_cast<void**>(&stockRawData));
@@ -188,7 +245,7 @@ bool AutosportSeatKey(UINT vk, bool down, bool repeat) {
     std::lock_guard<std::mutex> guard(lock);
     if (!open) {
         if (vk != keys[PanelKey] || !down || repeat || !car[0] || !AutosportCockpitView()) return false;
-        open = true; before = live; ++version;
+        open = true; before = live; hudBefore = AutosportHudPlacement(); hudPage = false; ++version;
         AutosportLog("Seat panel opened for %s", car);
         return true;
     }
@@ -196,6 +253,24 @@ bool AutosportSeatKey(UINT vk, bool down, bool repeat) {
     if (vk == VK_SHIFT || vk == VK_LSHIFT || vk == VK_RSHIFT) { ++version; return true; } // Redraw BACK / FORWARD as LEFT / RIGHT.
     if (!down) return true;
     const bool side = shiftHeld();
+    // H: the seat page and the HUD page (only with the fixed HUD, which it places).
+    if (vk == 'H') {
+        if (down && !repeat && (hudPage || !AutosportHudFollowsView())) { hudPage = !hudPage; ++version; }
+        return true;
+    }
+    if (hudPage && vk != VK_ESCAPE && vk != VK_RETURN && vk != keys[PanelKey]) {
+        if (vk == keys[UpKey]) stepHud(0, 0, 0, hudOffsetStep);
+        else if (vk == keys[DownKey]) stepHud(0, 0, 0, -hudOffsetStep);
+        else if (vk == keys[BackKey]) { if (side) stepHud(0, 0, -hudOffsetStep, 0); else stepHud(-hudDistanceStep, 0, 0, 0); }
+        else if (vk == keys[ForwardKey]) { if (side) stepHud(0, 0, hudOffsetStep, 0); else stepHud(hudDistanceStep, 0, 0, 0); }
+        else if (vk == VK_OEM_PLUS || vk == VK_ADD) stepHud(0, hudSizeStep, 0, 0);
+        else if (vk == VK_OEM_MINUS || vk == VK_SUBTRACT) stepHud(0, -hudSizeStep, 0, 0);
+        else if (vk == VK_BACK) AutosportSetHudPlacement(hudDefault);
+        else return true;
+        ++version;
+        return true;
+    }
+    if (hudKey(vk)) return true;
     if (vk == keys[UpKey]) live.up = clamp(live.up + step);
     else if (vk == keys[DownKey]) live.up = clamp(live.up - step);
     else if (vk == keys[BackKey]) { if (side) live.right = clamp(live.right - step); else live.forward = clamp(live.forward - step); }
@@ -204,6 +279,7 @@ bool AutosportSeatKey(UINT vk, bool down, bool repeat) {
     else if (vk == VK_ESCAPE) {
         if (repeat) return true;
         live = before; open = false;
+        AutosportSetHudPlacement(hudBefore);
         AutosportLog("Seat panel cancelled for %s", car);
     } else if (vk == keys[PanelKey] || vk == VK_RETURN) {
         if (repeat) return true;
@@ -211,6 +287,12 @@ bool AutosportSeatKey(UINT vk, bool down, bool repeat) {
         const bool ok = *file && store();
         AutosportLog("Seat %s saved%s: right %d mm, up %d mm, forward %d mm", car, ok ? "" : " (file not written)",
                      live.right, live.up, live.forward);
+        const HudPlacement hud = AutosportHudPlacement();
+        if (std::memcmp(&hud, &hudBefore, sizeof(hud))) {
+            const bool hudOk = *hudFile && storeHud(hud);
+            AutosportLog("HUD placement saved%s: %d cm, %d%%, right %d cm, up %d cm", hudOk ? "" : " (file not written)",
+                         hud.distance, hud.size, hud.right, hud.up);
+        }
     } else return true;
     ++version;
     return true;
@@ -229,5 +311,8 @@ bool AutosportSeatPanel(SeatPanelState& state) {
     state.right = live.right; state.up = live.up; state.forward = live.forward;
     state.sideways = sideways;
     for (unsigned i = 0; i < KeyCount; ++i) state.keys[i] = keys[i];
+    state.hudPage = hudPage;
+    state.hudFixed = !AutosportHudFollowsView();
+    state.hud = AutosportHudPlacement();
     return true;
 }

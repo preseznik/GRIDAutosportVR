@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.10
+
+- **Place the HUD in the cockpit.** Graphics → VR HUD now has **Size**, **Height** and **Sideways** next to **Distance**, which also goes closer (from 0.4 m). Made small and brought close, just in front of the dashboard or wheel, the HUD looks like part of the cockpit. In the game, press **Tab** in the cockpit and then **H** to place it live: **Up / Down** height, **Left / Right** closer and further, **Shift** with **Left / Right** sideways, **+ / −** size, **Enter** to save. One placement is used for every car, and the HUD moves as a whole. With Follow view on, the HUD follows your head as before.
+
 ## 0.2.9
 
 - **Brighter cockpit in day races.** The cockpit brightness fix from night races now works in day races too: the parts of the cockpit in shade, and the whole cockpit in a tunnel, stay visible instead of turning pure black, while sunlit parts look as before. It is on by default, also when you update. Graphics → VR rendering → **Cockpit light** is now a choice: **Always** (default), **At night** (night races only, as in 0.2.8) or **Off** (the game's own cockpit).

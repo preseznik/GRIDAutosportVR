@@ -941,6 +941,15 @@ bool Bridge::submit(const RECT (&rects)[2], DXGI_FORMAT sourceFormat, BridgePres
         panel.subImage.imageRect.extent = {int32_t(panelWidth), int32_t(panelHeight)};
         panel.pose = panelAnchor;
         panel.size = {.6f, .8f};
+        if (seat.hudPage) {
+            // The HUD page is smaller and to the left, so the HUD it places stays in view.
+            const auto& q = panelAnchor.orientation;
+            const float yaw = 2.f * std::atan2(q.y, q.w);
+            panel.pose.position.x -= .45f * std::cos(yaw);
+            panel.pose.position.z += .45f * std::sin(yaw);
+            panel.pose.position.y -= .1f;
+            panel.size = {.3f, .4f};
+        }
     }
     end(reinterpret_cast<const XrCompositionLayerBaseHeader*>(&projection),
         showPanel ? reinterpret_cast<const XrCompositionLayerBaseHeader*>(&panel) : nullptr, meterLayer());

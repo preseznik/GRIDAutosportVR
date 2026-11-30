@@ -15,13 +15,19 @@ internal sealed partial class MainForm : LauncherForm
     private readonly Button browse = Button("Choose game folder…", "BrowseGame"), query = Button("Check runtime", "CheckRuntime"),
         pattern = Button("Show eye markers", "EyeMarkers"), defaults = Button("Restore defaults", "LauncherDefaults");
     private readonly CheckBox hudFollow = new() { Name = "HudFollowView", AccessibleName = "HUD follows view", AccessibleDescription = HudHelp, Text = "On", AutoSize = true };
-    private const string HudPartsHelp = "Show HUD and the HUD parts replace the game's own HUD options (Options → HUD Options) in VR sessions; your game settings stay as they are. Distance sets how far ahead of your seat the HUD appears; it keeps the same apparent size.";
+    private const string HudPartsHelp = "Show HUD and the HUD parts replace the game's own HUD options (Options → HUD Options) in VR sessions; your game settings stay as they are.";
+    private const string HudPlacementHelp = "With Follow view off, Distance sets how far ahead of your seat the HUD appears (it keeps the same apparent size), Size makes it smaller or larger, and Height and Sideways move it. Close and small, just in front of the dashboard or wheel, it looks like part of the cockpit; placed behind the dashboard it would float through it. The HUD moves as a whole, and one placement is used for every car. In the cockpit, Tab then H adjusts it live: Up / Down height, Left / Right distance, Shift with Left / Right sideways, + / − size, Enter saves.";
     private readonly CheckBox hudShow = new() { Name = "HudShow", AccessibleName = "Show HUD", Text = "On", Checked = true, AutoSize = true },
         hudDial = HudPart("HudDial", "Dial"), hudMinimap = HudPart("HudMinimap", "Minimap"),
         hudCounters = HudPart("HudCounters", "Counters"), hudPositions = HudPart("HudPositions", "Position info");
     private readonly FlowLayoutPanel hudParts = new() { Name = "HudParts", AccessibleName = "HUD parts", AutoSize = true, WrapContents = true, Margin = Padding.Empty };
-    private readonly DistanceSlider hudDistance = new("HudDistance", "HUD distance", DistanceSlider.HudMinimum, DistanceSlider.HudMaximum, 1m),
-        screenDistance = new("ScreenDistance", "Screen distance", DistanceSlider.ScreenMinimum, DistanceSlider.ScreenMaximum, 1.5m);
+    private readonly DistanceSlider hudDistance = new("HudDistance", "HUD distance", DistanceSlider.HudMinimum, DistanceSlider.HudMaximum, 1m, DistanceSlider.HudSteps),
+        screenDistance = new("ScreenDistance", "Screen distance", DistanceSlider.ScreenMinimum, DistanceSlider.ScreenMaximum, 1.5m, DistanceSlider.ScreenSteps);
+    // Graphics -> VR HUD placement (HudPlacementFile.cs), shared with the seat panel's HUD page.
+    private readonly ValueSlider hudSize = new("HudSize", HudPlacement.MinSize, HudPlacement.MaxSize, 100, HudPlacement.SizeStep, "%"),
+        hudUp = new("HudHeight", HudPlacement.MinUp, HudPlacement.MaxUp, 0, suffix: " cm"),
+        hudRight = new("HudSideways", -HudPlacement.MaxRight, HudPlacement.MaxRight, 0, suffix: " cm");
+    private DateTime hudFileSeen;
     private readonly AppearanceSwitch modernInterface = new();
     private readonly RenderScaleSlider renderScale = new() { Name = "VrRenderScale", AccessibleName = "VR render scale" };
     private readonly Button refreshHeadset = Button("Refresh headset", "RefreshHeadset");
@@ -201,8 +207,12 @@ internal sealed partial class MainForm : LauncherForm
         hudParts.Controls.AddRange([hudDial, hudMinimap, hudCounters, hudPositions]);
         Field(graphics, "HUD parts", hudParts);
         Field(graphics, "Distance", hudDistance);
+        Field(graphics, "Size", hudSize);
+        Field(graphics, "Height", hudUp);
+        Field(graphics, "Sideways", hudRight);
         Field(graphics, "Follow view", hudFollow);
         graphics.Controls.Add(TextLabel(HudPartsHelp));
+        graphics.Controls.Add(TextLabel(HudPlacementHelp));
         graphics.Controls.Add(TextLabel(HudHelp));
         Section(graphics, "VR screen");
         Field(graphics, "Distance", screenDistance);
@@ -339,6 +349,10 @@ internal sealed partial class MainForm : LauncherForm
         foreach (var hud in new[] { hudShow, hudDial, hudMinimap, hudCounters, hudPositions })
             hud.CheckedChanged += (_, _) => ChoiceEdited();
         hudDistance.ValueChanged += (_, _) => ChoiceEdited();
+        hudSize.ValueChanged += (_, _) => ChoiceEdited();
+        hudUp.ValueChanged += (_, _) => ChoiceEdited();
+        hudRight.ValueChanged += (_, _) => ChoiceEdited();
+        Activated += (_, _) => ReloadHudPlacement();
         screenDistance.ValueChanged += (_, _) => ChoiceEdited();
         intro3d.CheckedChanged += (_, _) => ChoiceEdited();
         skipIntro.CheckedChanged += (_, _) => ChoiceEdited();
@@ -448,7 +462,8 @@ internal sealed partial class MainForm : LauncherForm
         newCockpitTextures.Checked, SeatKeys.Format(seatKeys), runtime.SelectedItem as string ?? OpenXrRuntimes.Default, skipIntro.Checked,
         ffbOverride.Checked, ffbStrength.Value, ffbWeight.Value, ffbVibration.Value, graphicsQuality, MsaaChoice,
         diagnosticLogging.Checked, performanceDisplay.Checked, classicColor.Checked,
-        (textureFiltering.SelectedItem as Option)?.Id ?? TextureFilters.Sharp, (cockpitLight.SelectedItem as Option)?.Id ?? CockpitLights.Always, chosenTime)));
+        (textureFiltering.SelectedItem as Option)?.Id ?? TextureFilters.Sharp, (cockpitLight.SelectedItem as Option)?.Id ?? CockpitLights.Always, chosenTime))) with
+        { HudSize = hudSize.Value, HudRight = hudRight.Value, HudUp = hudUp.Value };
 
     private void RefreshForceFeedback()
     {
@@ -530,13 +545,39 @@ internal sealed partial class MainForm : LauncherForm
             notice.Text = "Could not read the launcher settings; defaults are shown. " + error.Message;
         }
         ApplyChoices(saved);
+        hudFileSeen = HudFileWritten();
+    }
+
+    private void ShowHudPlacement(HudPlacement hud)
+    {
+        hudDistance.Value = hud.Distance; hudSize.Value = hud.Size; hudUp.Value = hud.Up; hudRight.Value = hud.Right;
+    }
+
+    private static DateTime HudFileWritten()
+    {
+        try { return File.GetLastWriteTimeUtc(HudPlacementFile.FilePath); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return default; }
+    }
+
+    // The seat panel's HUD page saved a new placement during a VR session: show it, unless the HUD
+    // sliders have unsaved changes.
+    private void ReloadHudPlacement()
+    {
+        var written = HudFileWritten();
+        if (written == hudFileSeen) return;
+        hudFileSeen = written;
+        if (HudPlacementFile.Read() is not { } hud || hud == saved.Hud || Current.Hud != saved.Hud) return;
+        var edited = Current != saved;
+        saved = saved.WithHud(hud);
+        ShowHudPlacement(hud);
+        if (!edited) notice.Text = "HUD placement from the cockpit loaded.";
     }
 
     private void ApplyChoices(Choices choices)
     {
         hudFollow.Checked = choices.HudFollowView;
         hudShow.Checked = choices.HudShow; hudDial.Checked = choices.HudDial; hudMinimap.Checked = choices.HudMinimap;
-        hudCounters.Checked = choices.HudCounters; hudPositions.Checked = choices.HudPositions; hudDistance.Value = choices.HudDistance;
+        hudCounters.Checked = choices.HudCounters; hudPositions.Checked = choices.HudPositions; ShowHudPlacement(choices.Hud);
         screenDistance.Value = choices.ScreenDistance; intro3d.Checked = choices.Intro3D; skipIntro.Checked = choices.SkipIntro;
         diagnosticLogging.Checked = choices.DiagnosticLogging; performanceDisplay.Checked = choices.PerformanceDisplay;
         classicColor.Checked = choices.ClassicColor;
@@ -585,6 +626,7 @@ internal sealed partial class MainForm : LauncherForm
         {
             LauncherSettings.Save(Current);
             saved = Current;
+            hudFileSeen = HudFileWritten();
             if (announce) notice.Text = "Settings saved for the next launch.";
             EnableActions();
             return true;
@@ -1175,7 +1217,10 @@ internal sealed partial class MainForm : LauncherForm
         tips.SetToolTip(skipIntro, "On: the game's two startup logo videos are skipped when it starts in VR. Applies to the next VR launch.");
         tips.SetToolTip(intro3d, "On: the camera shots before a race starts are shown in 3D around you, without the game's 2D info panel and wipes. Off: they play on the screen ahead of you. Finish cameras and results always use the screen. Applies to the next VR launch.");
         tips.SetToolTip(screenDistance, "How far ahead of your seat the screen for videos, loading and menus appears, 1.5–6 m in 0.5 m steps. Default: 1.5 m. Applies to the next VR launch.");
-        tips.SetToolTip(hudDistance, "How far ahead of your seat the HUD appears, 1–20 m in 0.5 m steps. Its apparent size stays the same. Default: 1 m. Applies to the next VR launch.");
+        tips.SetToolTip(hudDistance, "How far ahead of your seat the HUD appears, 0.4–20 m in 0.1 m steps. Its apparent size stays the same. Default: 1 m. Applies to the next VR launch.");
+        tips.SetToolTip(hudSize, "The HUD's apparent size, 25–150% in 5% steps. Default: 100%. Applies to the next VR launch.");
+        tips.SetToolTip(hudUp, "Moves the HUD up or down from straight ahead, −60 to +40 cm. Default: 0. Applies to the next VR launch.");
+        tips.SetToolTip(hudRight, "Moves the HUD left or right, −60 to +60 cm. Default: 0. Applies to the next VR launch.");
     }
     private static CheckBox HudPart(string name, string text) => new() { Name = name, AccessibleName = text, Text = text, Checked = true, AutoSize = true, Margin = new Padding(0, 0, 16, 4) };
 

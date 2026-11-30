@@ -21,8 +21,13 @@ internal sealed record Choices(bool HudFollowView = false, bool ModernInterface 
     bool LauncherDifficulty = false, string Transmission = "automatic", bool Abs = true, bool TractionControl = true,
     bool StabilityControl = false, bool CorneringAssist = false, bool SteeringAssist = false, bool FullDamage = true,
     int AiDifficulty = 2, int Flashbacks = 5,
-    bool DesktopVSync = true, string DesktopMsaa = GraphicsCatalog.GameSettings, string DesktopDisplay = GraphicsCatalog.GameSettings)
+    bool DesktopVSync = true, string DesktopMsaa = GraphicsCatalog.GameSettings, string DesktopDisplay = GraphicsCatalog.GameSettings,
+    int HudSize = 100, int HudRight = 0, int HudUp = 0)
 {
+    // Graphics -> VR HUD: the seated HUD's placement (HudPlacementFile.cs), with HudDistance.
+    internal HudPlacement Hud => new(HudDistance, HudSize, HudRight, HudUp);
+    internal Choices WithHud(HudPlacement hud) => this with { HudDistance = hud.Distance, HudSize = hud.Size, HudRight = hud.Right, HudUp = hud.Up };
+
     // Launcher force feedback (bridge/force_feedback.cpp): strength 0-100, wheel weight 1-100 and vibration 0-100 percent.
     internal const int FfbMinimumWeight = 1;
     internal bool ValidForceFeedback => ForceFeedbackStrength is >= 0 and <= 100 && ForceFeedbackWeight is >= FfbMinimumWeight and <= 100 &&
@@ -154,8 +159,16 @@ internal static class LauncherSettings
     private static decimal ReadDistance(JsonObject document, string key, decimal fallback, decimal minimum, decimal maximum, string fileName)
     {
         if (!document.TryGetPropertyValue(key, out var node)) return fallback;
-        if (node is JsonValue value && value.TryGetValue(out decimal metres) && DistanceSlider.Valid(metres, minimum, maximum)) return metres;
-        throw new JsonException($"{key} must be {minimum:0.#}–{maximum:0.#} metres in 0.5 m steps in {fileName}");
+        var steps = minimum == DistanceSlider.HudMinimum ? DistanceSlider.HudSteps : DistanceSlider.ScreenSteps;
+        if (node is JsonValue value && value.TryGetValue(out decimal metres) && DistanceSlider.Valid(metres, minimum, maximum, steps)) return metres;
+        throw new JsonException($"{key} must be {minimum:0.#}–{maximum:0.#} metres in {(steps == DistanceSlider.HudSteps ? "0.1" : "0.5")} m steps in {fileName}");
+    }
+
+    private static int ReadRange(JsonObject document, string key, int fallback, int minimum, int maximum, string fileName)
+    {
+        if (!document.TryGetPropertyValue(key, out var node)) return fallback;
+        if (node is JsonValue value && value.TryGetValue(out int number) && number >= minimum && number <= maximum) return number;
+        throw new JsonException($"{key} must be a whole number from {minimum} to {maximum} in {fileName}");
     }
 
     // A controller or wheel button that recenters too (DeviceRecenter); absent or null for none.
@@ -182,9 +195,16 @@ internal static class LauncherSettings
     internal static bool ValidCar(string text) => System.Text.RegularExpressions.Regex.IsMatch(text, @"\A[a-z0-9_]{1,32}\z");
     internal static bool ValidTrack(string text) => System.Text.RegularExpressions.Regex.IsMatch(text, @"\A(circuits|cities)/[a-z0-9_]{1,40}/route_\d{1,2}\z");
 
+    // The launcher's own settings (no file name) take the HUD placement from hud-placement.txt when it
+    // has one: the in-game seat panel saves there.
     public static Choices Load(string? fileName = null)
     {
-        fileName ??= SettingsPath;
+        var choices = Read(fileName ?? SettingsPath);
+        return fileName is null && HudPlacementFile.Read() is { } hud ? choices.WithHud(hud) : choices;
+    }
+
+    private static Choices Read(string fileName)
+    {
         var document = ReadDocument(fileName);
         // Settings saved before the Modern interface existed keep the look their users chose.
         var modernFallback = !File.Exists(fileName);
@@ -228,11 +248,15 @@ internal static class LauncherSettings
             ReadNumber(document, "flashbacks", 5, Difficulty.MaxFlashbacks, fileName),
             ReadFlag(document, "desktopVSync", true, fileName),
             ReadText(document, "desktopMsaa", GraphicsCatalog.GameSettings, GraphicsCatalog.ValidMsaa, fileName),
-            ReadText(document, "desktopDisplay", GraphicsCatalog.GameSettings, GraphicsCatalog.ValidDisplay, fileName));
+            ReadText(document, "desktopDisplay", GraphicsCatalog.GameSettings, GraphicsCatalog.ValidDisplay, fileName),
+            ReadRange(document, "hudSize", 100, HudPlacement.MinSize, HudPlacement.MaxSize, fileName),
+            ReadRange(document, "hudRight", 0, -HudPlacement.MaxRight, HudPlacement.MaxRight, fileName),
+            ReadRange(document, "hudUp", 0, HudPlacement.MinUp, HudPlacement.MaxUp, fileName));
     }
 
     public static void Save(Choices choices, string? fileName = null)
     {
+        var own = fileName is null;
         fileName ??= SettingsPath;
         var document = ReadDocument(fileName);
         document["hudFollowView"] = choices.HudFollowView;
@@ -263,13 +287,16 @@ internal static class LauncherSettings
         document["aiDifficulty"] = choices.AiDifficulty;
         document["flashbacks"] = choices.Flashbacks;
         document["vrCockpit"] = choices.VrCockpit;
-        if (!DistanceSlider.ValidHud(choices.HudDistance)) throw new ArgumentException("Unsupported HUD distance.");
+        if (!choices.Hud.Valid) throw new ArgumentException("Unsupported HUD placement.");
         document["hudShow"] = choices.HudShow;
         document["hudDial"] = choices.HudDial;
         document["hudMinimap"] = choices.HudMinimap;
         document["hudCounters"] = choices.HudCounters;
         document["hudPositions"] = choices.HudPositions;
         document["hudDistance"] = choices.HudDistance;
+        document["hudSize"] = choices.HudSize;
+        document["hudRight"] = choices.HudRight;
+        document["hudUp"] = choices.HudUp;
         if (!DistanceSlider.ValidScreen(choices.ScreenDistance)) throw new ArgumentException("Unsupported screen distance.");
         document["screenDistance"] = choices.ScreenDistance;
         document["intro3d"] = choices.Intro3D;
@@ -303,6 +330,7 @@ internal static class LauncherSettings
         if (choices.RecenterDevice is null) document.Remove("recenterDevice");
         else document["recenterDevice"] = JsonNode.Parse(DeviceRecenter.ToJson(choices.RecenterDevice));
         WriteAtomically(fileName, document.ToJsonString(Indented) + Environment.NewLine);
+        if (own) HudPlacementFile.Write(choices.Hud);
     }
 
     public static LauncherWindow LoadWindow()

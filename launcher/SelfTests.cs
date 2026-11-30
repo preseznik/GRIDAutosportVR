@@ -212,7 +212,30 @@ internal static class SelfTests
         Check(LauncherSettings.Load(file) == hudChoices);
         Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(HudDistance: 1.25m), file)));
         Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(ScreenDistance: 7m), file)));
-        foreach (var bad in new[] { "{\"hudDistance\": 0.5}", "{\"hudDistance\": 20.5}", "{\"hudDistance\": 2.25}", "{\"hudDistance\": \"2\"}", "{\"hudShow\": 1}", "{\"screenDistance\": 1}", "{\"screenDistance\": 6.5}", "{\"screenDistance\": 2.2}", "{\"intro3d\": \"yes\"}", "{\"skipIntro\": 1}", "{\"forceFeedbackOverride\": 1}", "{\"forceFeedbackWeight\": 0}", "{\"forceFeedbackStrength\": -1}", "{\"forceFeedbackVibration\": 101}", "{\"forceFeedbackStrength\": 50.5}" })
+        // HUD placement: distance from 0.4 m in 0.1 m steps, size, height and sideways round-trip and are validated.
+        var placed = new Choices(HudDistance: 0.7m, HudSize: 35, HudRight: -12, HudUp: -25);
+        LauncherSettings.Save(placed, file);
+        Check(LauncherSettings.Load(file) == placed && placed.Hud == new HudPlacement(0.7m, 35, -12, -25));
+        Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(HudSize: 33), file)) &&
+              Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(HudUp: 45), file)) &&
+              Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(HudDistance: 0.3m), file)));
+        // hud-placement.txt, shared with the seat panel: written with the launcher's own settings and
+        // read in their place; a test settings file neither writes nor reads it.
+        Check(!File.Exists(HudPlacementFile.FilePath));
+        LauncherSettings.Save(placed);
+        Check(File.ReadAllLines(HudPlacementFile.FilePath).Last() == "70 35 -12 -25" && LauncherSettings.Load().Hud == placed.Hud);
+        File.WriteAllText(HudPlacementFile.FilePath, "# saved in the cockpit\n120 60 5 -30\n");
+        Check(LauncherSettings.Load().Hud == new HudPlacement(1.2m, 60, 5, -30) && LauncherSettings.Load(file).Hud == placed.Hud);
+        File.WriteAllText(HudPlacementFile.FilePath, "47 62 0 0\n");
+        Check(HudPlacementFile.Read() == new HudPlacement(0.5m, 60, 0, 0)); // rounded to the launcher's steps
+        foreach (var unusable in new[] { "30 100 0 0", "100 100 0 50", "100 200 0 0", "100 100", "a b c d", "" })
+        {
+            File.WriteAllText(HudPlacementFile.FilePath, unusable);
+            Check(HudPlacementFile.Read() is null && LauncherSettings.Load().Hud == placed.Hud, unusable);
+        }
+        File.Delete(HudPlacementFile.FilePath);
+        File.Delete(LauncherSettings.SettingsPath);
+        foreach (var bad in new[] { "{\"hudDistance\": 0.3}", "{\"hudSize\": 20}", "{\"hudSize\": 155}", "{\"hudUp\": 41}", "{\"hudRight\": -61}", "{\"hudRight\": 1.5}", "{\"hudDistance\": 20.5}", "{\"hudDistance\": 2.25}", "{\"hudDistance\": \"2\"}", "{\"hudShow\": 1}", "{\"screenDistance\": 1}", "{\"screenDistance\": 6.5}", "{\"screenDistance\": 2.2}", "{\"intro3d\": \"yes\"}", "{\"skipIntro\": 1}", "{\"forceFeedbackOverride\": 1}", "{\"forceFeedbackWeight\": 0}", "{\"forceFeedbackStrength\": -1}", "{\"forceFeedbackVibration\": 101}", "{\"forceFeedbackStrength\": 50.5}" })
         {
             File.WriteAllText(file, bad);
             Check(Throws<JsonException>(() => LauncherSettings.Load(file)));
@@ -319,9 +342,11 @@ internal static class SelfTests
         Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(HudFollowView: true), (3072, 3264)).SequenceEqual(
             ["-applaunch", "255220", "-gasvrplay=0123456789abcdef0123456789abcdef", "-gasvrmode=openxr", "-gasvrhudfollow=1",
              "-gasvrrecenterkey=121", "-gasvrrecentermods=0", "-gasvrkeephorizon=1", "-gasvreyesize=3072x3264", "-gasvrcockpit=1",
-             "-gasvrhudparts=31", "-gasvrhuddistance=100", "-gasvrscreendistance=150", "-gasvrnightcockpit=2", "-gasvrtexturefilter=1", "-gasvrseatkeys=9,38,40,37,39"]));
+             "-gasvrhudparts=31", "-gasvrhuddistance=100", "-gasvrhudsize=100", "-gasvrhudoffset=0,0", "-gasvrscreendistance=150", "-gasvrnightcockpit=2", "-gasvrtexturefilter=1", "-gasvrseatkeys=9,38,40,37,39"]));
         var hudArguments = VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(HudShow: false, HudMinimap: false, HudDistance: 12.5m), null);
         Check(hudArguments.Contains("-gasvrhudparts=26") && hudArguments.Contains("-gasvrhuddistance=1250"));
+        var placedArguments = VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(HudDistance: 0.6m, HudSize: 40, HudRight: -8, HudUp: -22), null);
+        Check(placedArguments.Contains("-gasvrhuddistance=60") && placedArguments.Contains("-gasvrhudsize=40") && placedArguments.Contains("-gasvrhudoffset=-8,-22"));
         Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(ScreenDistance: 4.5m), null).Contains("-gasvrscreendistance=450"));
         Check(!new Choices().Intro3D && !VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(), null).Contains("-gasvrintro3d=1"));
         Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(Intro3D: true), null).Contains("-gasvrintro3d=1"));
