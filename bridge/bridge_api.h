@@ -97,6 +97,13 @@ void AutosportHeadOrientation(float (&q)[4]);
 float AutosportScreenDistance();
 bool AutosportKeepActive();
 bool AutosportRecenterShortcut(unsigned& key, unsigned& modifiers);
+// Flat screen toggle (the launcher's Controls -> VR -> Flat screen): -gasvrflatkey=VK -gasvrflatmods=MASK,
+// false without a key; flat.request from its controller / wheel button. A press switches the race between
+// stereo and the seated screen, for the rest of the session or until the next press.
+bool AutosportFlatScreenShortcut(unsigned& key, unsigned& modifiers);
+bool AutosportTakeDeviceFlatScreen();
+void AutosportToggleFlatScreen(const char* source);
+bool AutosportFlatScreenToggled();
 bool AutosportKeepHorizonLevel();
 bool AutosportEyeSizeRequest(unsigned& width, unsigned& height);
 // VR field of view (-gasvrfov=X,Y, the launcher's Graphics -> VR rendering -> Field of view): each

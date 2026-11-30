@@ -246,7 +246,7 @@ internal sealed class DrivingBindingForm : LauncherForm
         StartPosition = FormStartPosition.CenterParent; AutoScaleMode = AutoScaleMode.Dpi;
         source.Items.AddRange(["Controller / wheel / pedals", "Keyboard"]); source.SelectedIndex = keyboard ? 1 : 0;
         filter.Items.AddRange(["Automatic input", "Axis only", "Button / hat only"]); filter.SelectedIndex = 0;
-        if (deviceButtonOnly) { source.SelectedIndex = 0; source.Visible = false; filter.SelectedIndex = 2; filter.Visible = false; Text = Branding.Title + " — Bind recenter"; }
+        if (deviceButtonOnly) { source.SelectedIndex = 0; source.Visible = false; filter.SelectedIndex = 2; filter.Visible = false; Text = Branding.Title + " — Bind " + (action ?? "recenter").ToLowerInvariant(); }
         var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new(20) };
         refresh.Click += (_, _) => RefreshDevices();
         var skip = new Button { Text = "Skip / keep current", AutoSize = true }; skip.Click += (_, _) => Next(null);

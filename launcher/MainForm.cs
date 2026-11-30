@@ -92,6 +92,14 @@ internal sealed partial class MainForm : LauncherForm
     private readonly Label deviceRecenterHint = TextLabel("No controller / wheel button.");
     private DrivingBinding? recenterDevice;
     private bool capturingRecenter;
+    // Flat screen toggle (FlatScreen, DiRT3VR's Toggle VR): its key and controller / wheel button.
+    private readonly Button flatKeyButton = Button("F6", "FlatScreenKey");
+    private readonly Label flatHint = TextLabel("");
+    private readonly Button bindFlatDevice = Button("Bind controller / wheel…", "FlatScreenDevice"), clearFlatDevice = Button("Clear", "ClearFlatScreenDevice");
+    private readonly Label deviceFlatHint = TextLabel("No controller / wheel button.");
+    private int flatKey = FlatScreen.DefaultKey, flatModifiers;
+    private DrivingBinding? flatDevice;
+    private bool capturingFlat;
     private readonly Button desktop = Button("Launch", "LaunchDesktop"), vr = Button("Launch VR", "LaunchVR"),
         save = Button("Save settings", "SaveSettings"), recover = Button("Restore original files", "RestoreOriginalFiles"),
         logs = Button("Open logs", "OpenLogs"), end = Button("End session", "EndSession");
@@ -238,13 +246,19 @@ internal sealed partial class MainForm : LauncherForm
         Section(controls, "Keyboard shortcuts");
         Field(controls, "Recenter", recenter);
         recenterHint.Name = "RecenterHint"; controls.Controls.Add(recenterHint);
-        controls.Controls.Add(TextLabel("Click the key above to change it before launching, then press the new key with any Ctrl, Alt or Shift. Press Escape to cancel. Save settings or launch to keep it; it applies to the next VR session. The game's own F11 recenter keeps working."));
-        Section(controls, "Controller / wheel recenter");
-        deviceRecenterHint.Name = "RecenterDeviceHint"; controls.Controls.Add(deviceRecenterHint);
+        Field(controls, "Flat screen", flatKeyButton);
+        flatHint.Name = "FlatScreenHint"; controls.Controls.Add(flatHint);
+        controls.Controls.Add(TextLabel("Click a key above to change it before launching, then press the new key with any Ctrl, Alt or Shift; Backspace leaves Flat screen without a key. Press Escape to cancel. Save settings or launch to keep it; it applies to the next VR session. The game's own F11 recenter keeps working."));
+        Section(controls, "Controller / wheel buttons");
+        deviceRecenterHint.Name = "RecenterDeviceHint"; deviceRecenterHint.Tag = "hint"; Field(controls, "Recenter", deviceRecenterHint);
         var recenterButtons = new FlowLayoutPanel { Name = "RecenterDeviceButtons", AutoSize = true, WrapContents = true, Margin = Padding.Empty };
         recenterButtons.Controls.Add(bindRecenterDevice); recenterButtons.Controls.Add(clearRecenterDevice);
         controls.Controls.Add(recenterButtons);
-        controls.Controls.Add(TextLabel("A button or hat direction on an Xbox controller or a wheel that recenters as the key does, alongside it. The launcher watches it while the game runs."));
+        deviceFlatHint.Name = "FlatScreenDeviceHint"; deviceFlatHint.Tag = "hint"; Field(controls, "Flat screen", deviceFlatHint);
+        var flatButtons = new FlowLayoutPanel { Name = "FlatScreenDeviceButtons", AutoSize = true, WrapContents = true, Margin = Padding.Empty };
+        flatButtons.Controls.Add(bindFlatDevice); flatButtons.Controls.Add(clearFlatDevice);
+        controls.Controls.Add(flatButtons);
+        controls.Controls.Add(TextLabel("A button or hat direction on an Xbox controller or a wheel that recenters, or switches the flat screen, as its key does, alongside it. The launcher watches them while the game runs."));
         Section(controls, "Recenter alignment");
         controls.Controls.Add(keepHorizonLevel);
         controls.Controls.Add(TextLabel("Reset your position and forward direction without changing the horizon. Untick to align pitch and roll to your current head pose too. Applies on the next VR launch."));
@@ -441,6 +455,21 @@ internal sealed partial class MainForm : LauncherForm
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { notice.Text = "Recenter button: " + error.Message; }
         };
         clearRecenterDevice.Click += (_, _) => { recenterDevice = null; UpdateDeviceRecenter(); ChoiceEdited(); };
+        flatKeyButton.Click += (_, _) => { capturingFlat = true; flatKeyButton.Text = "Press a key…"; notice.Text = "Press the new flat screen key, Backspace for no key, or Escape to cancel."; EnableActions(); };
+        flatKeyButton.LostFocus += (_, _) => { if (capturingFlat) { capturingFlat = false; UpdateFlatLabel(); EnableActions(); } };
+        bindFlatDevice.Click += (_, _) =>
+        {
+            try
+            {
+                using var dialog = new DrivingBindingForm(FlatScreen.Action, false, deviceButtonOnly: true);
+                if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Bindings.FirstOrDefault() is not { } binding) return;
+                var bound = binding with { Action = FlatScreen.Action };
+                DeviceRecenter.Validate(bound, FlatScreen.Action);
+                flatDevice = bound; UpdateDeviceFlat(); ChoiceEdited();
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { notice.Text = "Flat screen button: " + error.Message; }
+        };
+        clearFlatDevice.Click += (_, _) => { flatDevice = null; UpdateDeviceFlat(); ChoiceEdited(); };
         foreach (var combo in new[] { launchMode, car, track, opponentCars })
             combo.SelectedIndexChanged += (_, _) => SessionEdited();
         timeOfDay.SelectedIndexChanged += (_, _) =>
@@ -479,7 +508,7 @@ internal sealed partial class MainForm : LauncherForm
         diagnosticLogging.Checked, performanceDisplay.Checked, classicColor.Checked,
         (textureFiltering.SelectedItem as Option)?.Id ?? TextureFilters.Sharp, (cockpitLight.SelectedItem as Option)?.Id ?? CockpitLights.Always, chosenTime))) with
         { HudSize = hudSize.Value, HudRight = hudRight.Value, HudUp = hudUp.Value, VrFieldOfView = vrFieldOfView.Value, VrFieldOfViewCrop = FieldOfViewCrop,
-          PanelPad = PanelPadChoice, PanelWheel = PanelWheelChoice };
+          PanelPad = PanelPadChoice, PanelWheel = PanelWheelChoice, FlatKey = flatKey, FlatModifiers = flatModifiers, FlatDevice = flatDevice };
     private string FieldOfViewCrop => (vrFieldOfViewCrop.SelectedItem as Option)?.Id ?? FieldOfView.All;
 
     private void RefreshForceFeedback()
@@ -617,6 +646,8 @@ internal sealed partial class MainForm : LauncherForm
         vrFieldOfView.Value = choices.VrFieldOfView;
         recenterKey = choices.RecenterKey; recenterModifiers = choices.RecenterModifiers; UpdateRecenterLabel();
         recenterDevice = choices.RecenterDevice; UpdateDeviceRecenter();
+        flatKey = choices.FlatKey; flatModifiers = choices.FlatModifiers; UpdateFlatLabel();
+        flatDevice = choices.FlatDevice; UpdateDeviceFlat();
         keepHorizonLevel.Checked = choices.KeepHorizonLevel;
         applying = true;
         try
@@ -710,7 +741,7 @@ internal sealed partial class MainForm : LauncherForm
     private void EnableActions()
     {
         gamePath.Text = gameFolder ?? "";
-        var idle = !testing && !supervising && !recovering && !capturingRecenter;
+        var idle = !testing && !supervising && !recovering && !capturingRecenter && !capturingFlat;
         var valid = Installation.GameExists(gameFolder);
         var pending = Installation.SessionPending(gameFolder);
         var playLease = valid && File.Exists(Path.Combine(gameFolder!, Installation.PlayLease));
@@ -740,8 +771,11 @@ internal sealed partial class MainForm : LauncherForm
         sessionSummary.Text = RaceSession.Summary(Current, catalog) + (mode == "Race" && opponentCars.SelectedItem is Option { Id: "class" } && car.SelectedItem is CarItem c
             ? $" Discipline: {c.Class}{(catalog.Cars.Any(o => o.Id != c.Id && o.Class == c.Class && c.Class != "Other") ? "" : "; no other installed car shares it, so opponents use your car")}." : "");
         recenter.Enabled = !testing && !supervising && !recovering;
-        bindRecenterDevice.Enabled = !testing && !supervising && !recovering && !capturingRecenter;
+        bindRecenterDevice.Enabled = !testing && !supervising && !recovering && !capturingRecenter && !capturingFlat;
         clearRecenterDevice.Enabled = bindRecenterDevice.Enabled && recenterDevice is not null;
+        flatKeyButton.Enabled = recenter.Enabled;
+        bindFlatDevice.Enabled = bindRecenterDevice.Enabled;
+        clearFlatDevice.Enabled = bindFlatDevice.Enabled && flatDevice is not null;
         runtime.Enabled = !testing && !supervising && !recovering;
         foreach (var button in seatKeyButtons) button.Enabled = !testing && !supervising && !recovering;
         defaultSeatKeys.Enabled = !testing && !supervising && !recovering;
@@ -807,7 +841,7 @@ internal sealed partial class MainForm : LauncherForm
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return true; } // The session reports it.
         static bool Direct(DrivingBinding b) => !b.Keyboard && b.DeviceType != "xinput_pad";
         var bound = controls.Enabled && controls.Bindings.Any(Direct);
-        if (!bound && !(recenterDevice is { } saved && Direct(saved))) return true;
+        if (!bound && !(recenterDevice is { } saved && Direct(saved)) && !(flatDevice is { } savedFlat && Direct(savedFlat))) return true;
         List<(string Id, string Product, string Name)> connected;
         try { using var input = new DrivingInput(Handle); connected = input.Devices.Where(d => !d.Xbox).Select(d => (d.Id, d.Product, d.Name)).ToList(); }
         catch (Exception error) when (error is IOException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { return true; }
@@ -823,6 +857,11 @@ internal sealed partial class MainForm : LauncherForm
         {
             var single = new DrivingControls { Bindings = [recenterButton] };
             if (single.ResolveDevices(connected).Retargeted.Count != 0) { recenterDevice = single.Bindings[0]; UpdateDeviceRecenter(); moved.Add(recenterDevice.Device + " (recenter button)"); }
+        }
+        if (flatDevice is { } flatButton && Direct(flatButton))
+        {
+            var single = new DrivingControls { Bindings = [flatButton] };
+            if (single.ResolveDevices(connected).Retargeted.Count != 0) { flatDevice = single.Bindings[0]; UpdateDeviceFlat(); moved.Add(flatDevice.Device + " (flat screen button)"); }
         }
         if (moved.Count != 0)
             notice.Text = "Driving controls now use " + string.Join(", ", moved.Distinct()) + ": Windows re-registered it since your bindings were made.";
@@ -855,7 +894,8 @@ internal sealed partial class MainForm : LauncherForm
                 ? (Current.LaunchMode == "Normal" ? "The game starts on the desktop with your career profile. Exit the game as usual: the launcher then restores the original game files."
                     : RaceSession.Summary(Current, catalog) + " The game starts on the desktop. Finish with Quit in the game's pause menu: the launcher then restores the original game files.")
                 : (Current.LaunchMode == "Normal" ? "" : RaceSession.Summary(Current, catalog) + " ") +
-                  $"Checking the headset, then Steam opens the game. Put on your headset. Press {RecenterShortcut.Label(recenterKey, recenterModifiers)} in the game to recenter.";
+                  $"Checking the headset, then Steam opens the game. Put on your headset. Press {RecenterShortcut.Label(recenterKey, recenterModifiers)} in the game to recenter" +
+                  (flatKey == 0 ? "." : $", {FlatScreen.Label(flatKey, flatModifiers)} for the flat screen and back.");
             // An OpenXR add-on layer may block the headset check: name it, and with the player's
             // agreement launch again with it disabled for GRID Autosport VR only (VrApiLayers.cs).
             List<VrLayerBypass> approved = [], remember = [];
@@ -1109,6 +1149,20 @@ internal sealed partial class MainForm : LauncherForm
         clearRecenterDevice.Enabled = bindRecenterDevice.Enabled && recenterDevice is not null;
     }
 
+    private void UpdateDeviceFlat()
+    {
+        deviceFlatHint.Text = flatDevice is null ? "No controller / wheel button." : DrivingInput.Description(flatDevice);
+        clearFlatDevice.Enabled = bindFlatDevice.Enabled && flatDevice is not null;
+    }
+
+    private void UpdateFlatLabel()
+    {
+        flatKeyButton.Text = FlatScreen.Label(flatKey, flatModifiers);
+        flatHint.Text = flatKey == 0
+            ? "No key: a controller or wheel button can still switch to the flat screen."
+            : $"Press {flatKeyButton.Text} in GRID Autosport to put the race on the flat screen in front of you, for a view that looks wrong or uncomfortable in VR; press it again to go back. Menus and loading screens use that screen anyway.";
+    }
+
     private void UpdateRecenterLabel()
     {
         recenter.Text = RecenterShortcut.Label(recenterKey, recenterModifiers);
@@ -1119,6 +1173,7 @@ internal sealed partial class MainForm : LauncherForm
     protected override bool ProcessCmdKey(ref Message message, Keys keyData)
     {
         if (capturingRecenter) return CaptureRecenterKey(keyData);
+        if (capturingFlat) return CaptureFlatKey(keyData);
         if (capturingSeatKey >= 0) return CaptureSeatKey(keyData);
         if (keyData == Keys.F1) { ShowAbout(); return true; }
         return base.ProcessCmdKey(ref message, keyData);
@@ -1147,6 +1202,7 @@ internal sealed partial class MainForm : LauncherForm
         UpdateSeatKeys(); ChoiceEdited();
         notice.Text = $"{SeatKeys.Actions[index]}: {SeatKeys.Label(key)}. Save settings or launch to keep it.";
         if (key == recenterKey && recenterModifiers == 0) notice.Text += " It is also the recenter key.";
+        if (key == flatKey && flatModifiers == 0) notice.Text += " It is also the flat screen key.";
         return true;
     }
 
@@ -1163,9 +1219,33 @@ internal sealed partial class MainForm : LauncherForm
         if (key is (int)Keys.ControlKey or (int)Keys.Menu or (int)Keys.ShiftKey or (int)Keys.LWin or (int)Keys.RWin) return true;
         var modifiers = ((keyData & Keys.Control) != 0 ? 1 : 0) | ((keyData & Keys.Alt) != 0 ? 2 : 0) | ((keyData & Keys.Shift) != 0 ? 4 : 0);
         if (!RecenterShortcut.Valid(key, modifiers)) { notice.Text = "Choose another key; system shortcuts are reserved."; return true; }
+        if (key == flatKey && modifiers == flatModifiers) { notice.Text = $"{RecenterShortcut.Label(key, modifiers)} is the flat screen key; choose another."; return true; }
         recenterKey = key; recenterModifiers = modifiers; capturingRecenter = false;
         UpdateRecenterLabel(); ChoiceEdited();
         notice.Text = "Recenter shortcut changed. Save settings or launch to keep it.";
+        return true;
+    }
+
+    // The flat screen key, as the recenter key; Backspace (alone) leaves it without a key.
+    internal bool CaptureFlatKey(Keys keyData)
+    {
+        if (!capturingFlat) return false;
+        var key = (int)(keyData & Keys.KeyCode);
+        if (key == (int)Keys.Escape) { capturingFlat = false; UpdateFlatLabel(); notice.Text = "Flat screen key unchanged."; EnableActions(); return true; }
+        if (key is (int)Keys.ControlKey or (int)Keys.Menu or (int)Keys.ShiftKey or (int)Keys.LWin or (int)Keys.RWin) return true;
+        var modifiers = ((keyData & Keys.Control) != 0 ? 1 : 0) | ((keyData & Keys.Alt) != 0 ? 2 : 0) | ((keyData & Keys.Shift) != 0 ? 4 : 0);
+        if (key == (int)Keys.Back && modifiers == 0)
+        {
+            flatKey = flatModifiers = 0; capturingFlat = false;
+            UpdateFlatLabel(); ChoiceEdited();
+            notice.Text = "Flat screen: no key. Save settings or launch to keep it.";
+            return true;
+        }
+        if (!RecenterShortcut.Valid(key, modifiers)) { notice.Text = "Choose another key; system shortcuts are reserved."; return true; }
+        if (key == recenterKey && modifiers == recenterModifiers) { notice.Text = $"{RecenterShortcut.Label(key, modifiers)} is the recenter key; choose another."; return true; }
+        flatKey = key; flatModifiers = modifiers; capturingFlat = false;
+        UpdateFlatLabel(); ChoiceEdited();
+        notice.Text = "Flat screen key changed. Save settings or launch to keep it.";
         return true;
     }
 
@@ -1233,6 +1313,8 @@ internal sealed partial class MainForm : LauncherForm
         tips.SetToolTip(vrCockpit, "Practice and Race in VR start in the driver's seat (the game's head camera) instead of the chase camera. The game's change-camera button still switches views. Normal races keep the camera you last used.");
         tips.SetToolTip(opponentCars, "Race only. Same car uses your car in its other liveries. Same discipline picks other installed cars of your car's discipline. Mixed picks any installed cars.");
         tips.SetToolTip(recenter, "Click, then press the key (with Ctrl, Alt or Shift) that recenters your view in VR.");
+        tips.SetToolTip(flatKeyButton, "Click, then press the key (with Ctrl, Alt or Shift) that switches the race between VR and the flat screen; Backspace for no key.");
+        tips.SetToolTip(bindFlatDevice, "Bind a controller or wheel button that switches the race between VR and the flat screen.");
         tips.SetToolTip(hudShow, "Show the race HUD in VR, even if the game's HUD options or difficulty settings turn it off. Off hides it. Applies to the next VR launch.");
         tips.SetToolTip(hudDial, "The rev dial with speed and gear.");
         tips.SetToolTip(hudMinimap, "The track map.");

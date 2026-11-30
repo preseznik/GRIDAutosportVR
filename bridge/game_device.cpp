@@ -582,38 +582,68 @@ bool AutosportUseHeadset() { return headset; }
 bool AutosportRegularPlay() { return regularPlay; }
 bool AutosportStartInCockpit() { return startInCockpit; }
 bool AutosportPracticeSession() { return practiceSession; }
-// -gasvrrecenterkey=VK -gasvrrecentermods=MASK (1 Ctrl, 2 Alt, 4 Shift): the launcher's recenter
-// shortcut. -gasvrkeephorizon=0 also aligns pitch and roll to the head when recentering.
+// A launcher shortcut: " -gasvr<name>key=VK" with " -gasvr<name>mods=MASK" (1 Ctrl, 2 Alt, 4 Shift).
+bool parseShortcut(const wchar_t* keyArg, const wchar_t* modsArg, unsigned& key, unsigned& modifiers) {
+    const wchar_t* cmd = GetCommandLineW();
+    wchar_t keyFormat[40]{}, modsFormat[40]{};
+    if (swprintf_s(keyFormat, L"%s%%u", keyArg) < 0 || swprintf_s(modsFormat, L"%s%%u", modsArg) < 0) return false;
+    const wchar_t* arg = wcsstr(cmd, keyArg);
+    unsigned value{}, mods{};
+    if (!arg || swscanf_s(arg, keyFormat, &value) != 1 || value < 8 || value > 254) return false;
+    if (const wchar_t* modArg = wcsstr(cmd, modsArg)) {
+        if (swscanf_s(modArg, modsFormat, &mods) != 1 || mods > 7) return false;
+    }
+    key = value; modifiers = mods;
+    return true;
+}
+// -gasvrrecenterkey=VK -gasvrrecentermods=MASK: the launcher's recenter shortcut.
+// -gasvrkeephorizon=0 also aligns pitch and roll to the head when recentering.
 bool AutosportRecenterShortcut(unsigned& key, unsigned& modifiers) {
     static unsigned parsedKey, parsedModifiers;
+    static const bool valid = parseShortcut(L" -gasvrrecenterkey=", L" -gasvrrecentermods=", parsedKey, parsedModifiers);
+    key = parsedKey; modifiers = parsedModifiers;
+    return valid;
+}
+bool AutosportFlatScreenShortcut(unsigned& key, unsigned& modifiers) {
+    static unsigned parsedKey, parsedModifiers;
     static const bool valid = [] {
-        const wchar_t* cmd = GetCommandLineW();
-        const wchar_t* arg = wcsstr(cmd, L" -gasvrrecenterkey=");
-        unsigned value{}, mods{};
-        if (!arg || swscanf_s(arg, L" -gasvrrecenterkey=%u", &value) != 1 || value < 8 || value > 254) return false;
-        if (const wchar_t* modArg = wcsstr(cmd, L" -gasvrrecentermods=")) {
-            if (swscanf_s(modArg, L" -gasvrrecentermods=%u", &mods) != 1 || mods > 7) return false;
-        }
-        parsedKey = value; parsedModifiers = mods;
-        return true;
+        const bool bound = parseShortcut(L" -gasvrflatkey=", L" -gasvrflatmods=", parsedKey, parsedModifiers);
+        if (bound) AutosportLog("Flat screen key=%u modifiers=%u", parsedKey, parsedModifiers);
+        return bound;
     }();
     key = parsedKey; modifiers = parsedModifiers;
     return valid;
 }
-// The launcher's controller / wheel recenter button (launcher/DeviceRecenter.cs) drops
-// recenter.request into this play session's folder; checked every 100 ms and consumed here.
-bool AutosportTakeDeviceRecenter() {
-    static ULONGLONG checkedAt;
+// The launcher's controller / wheel buttons (launcher/DeviceRecenter.cs) drop NAME.request into this
+// play session's folder; each is checked every 100 ms and consumed here.
+bool takeDeviceRequest(const wchar_t* name, ULONGLONG& checkedAt) {
     if (!regularPlay || !*directory) return false;
     const ULONGLONG now = GetTickCount64();
     if (now - checkedAt < 100) return false;
     checkedAt = now;
     wchar_t path[MAX_PATH]{};
-    if (swprintf_s(path, L"%s\\recenter.request", directory) < 0) return false;
+    if (swprintf_s(path, L"%s\\%s.request", directory, name) < 0) return false;
     if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) return false;
     DeleteFileW(path);
     return true;
 }
+bool AutosportTakeDeviceRecenter() {
+    static ULONGLONG checkedAt;
+    return takeDeviceRequest(L"recenter", checkedAt);
+}
+bool AutosportTakeDeviceFlatScreen() {
+    static ULONGLONG checkedAt;
+    return takeDeviceRequest(L"flat", checkedAt);
+}
+// Flat screen toggle: only the render thread changes it, between frames (native_ovr), so a frame is
+// either stereo or on the seated screen throughout. Every session starts in stereo.
+bool flatToggled;
+void AutosportToggleFlatScreen(const char* source) {
+    flatToggled = !flatToggled;
+    AutosportLog("Flat screen %s by the %s at native frame=%llu", flatToggled ? "on: the race on the seated screen" : "off: the race in stereo",
+                 source, AutosportNativeFrame());
+}
+bool AutosportFlatScreenToggled() { return flatToggled && regularPlay && headset; }
 bool AutosportKeepHorizonLevel() {
     static const bool keep = wcsstr(GetCommandLineW(), L" -gasvrkeephorizon=0") == nullptr;
     return keep;
@@ -841,10 +871,12 @@ bool AutosportHookGameImport(const char* dll, const char* function, void* replac
 // menu or anything else on the seated screen.
 std::atomic<int> headCamIndex{-1};
 void AutosportSetHeadCam(int index) { headCamIndex.store(index); }
+bool automaticFlatScreen();
+// The flat screen toggle keeps the cockpit view: its seat position, the cockpit light and the seat panel.
 bool AutosportCockpitView() {
     const int index = headCamIndex.load();
     if (!regularPlay || !headset || index < 0 || phase.load() != Phase::Scene || !vehicleViews || introShot || pauseMenu ||
-        AutosportFlatScreen()) return false;
+        automaticFlatScreen()) return false;
     __try { return *reinterpret_cast<const int*>(vehicleViews + 0x81C) == index; }
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
@@ -864,7 +896,8 @@ bool AutosportCarCameraLive() {
 // shots of the car, and its replay cameras among them (views such as 13 and 19, not the player's
 // driving cameras) are not intro shots (+0x834 is set), so in 0.2.5 each of those flipped the
 // view to stereo and drew the menus head-locked and twice their size (user report, 26 Nov).
-bool AutosportFlatScreen() {
+// The flat screen toggle adds the rest of the race (AutosportFlatScreen).
+bool automaticFlatScreen() {
     const Phase current = phase.load();
     if (introVideo.load() || sceneVideo.load()) return true;
     if (current != Phase::Startup)
@@ -876,6 +909,7 @@ bool AutosportFlatScreen() {
     return !(*reinterpret_cast<const unsigned*>(state + 0x84) == 1 && state[0x94] == 1 &&
              state[0x8a] == 0 && *reinterpret_cast<const unsigned*>(state + 0x45e8) > 0);
 }
+bool AutosportFlatScreen() { return AutosportFlatScreenToggled() || automaticFlatScreen(); }
 
 // These two call sites dispatch the paired enter/leave messages from StateLoading.
 // Preserve the original event handling. Both calls use __thiscall and pop one argument.

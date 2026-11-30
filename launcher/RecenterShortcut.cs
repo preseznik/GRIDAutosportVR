@@ -10,3 +10,17 @@ internal static class RecenterShortcut
         ((modifiers & 1) != 0 ? "Ctrl+" : "") + ((modifiers & 2) != 0 ? "Alt+" : "") +
         ((modifiers & 4) != 0 ? "Shift+" : "") + ((Keys)key).ToString();
 }
+
+// Controls -> VR -> Flat screen (DiRT3VR's Toggle VR, F6 by default there too; GRID Autosport's own
+// keyboard maps leave F5 and F6 free): a press switches the race between stereo and the seated screen.
+// Key 0 is no key. The shortcut follows the recenter key's rules and must differ from it.
+internal static class FlatScreen
+{
+    public const int DefaultKey = 117; // F6
+    public const string Action = "Flat screen";
+    public static bool Valid(int key, int modifiers, int recenterKey, int recenterModifiers) =>
+        key == 0 ? modifiers == 0 : RecenterShortcut.Valid(key, modifiers) && !(key == recenterKey && modifiers == recenterModifiers);
+    public static string Label(int key, int modifiers) => key == 0 ? "No key" : RecenterShortcut.Label(key, modifiers);
+    public static string[] Arguments(Choices choices) =>
+        choices.FlatKey == 0 ? [] : ["-gasvrflatkey=" + choices.FlatKey, "-gasvrflatmods=" + choices.FlatModifiers];
+}

@@ -176,6 +176,7 @@ internal static partial class VrPlaySession
         IReadOnlyList<string>? claim = null, string? cockpitPack = null, (int X, int Y)? fieldOfView = null) =>
         ["-applaunch", Installation.AppId, "-gasvrplay=" + id, "-gasvrmode=openxr", "-gasvrhudfollow=" + (choices.HudFollowView ? "1" : "0"),
          "-gasvrrecenterkey=" + choices.RecenterKey, "-gasvrrecentermods=" + choices.RecenterModifiers, "-gasvrkeephorizon=" + (choices.KeepHorizonLevel ? "1" : "0"),
+         .. FlatScreen.Arguments(choices),
          .. eyeSize is { } eye ? new[] { $"-gasvreyesize={eye.Width}x{eye.Height}" } : [],
          .. eyeSize is not null && fieldOfView is { } fov && FieldOfView.Argument(fov.X, fov.Y) is { } crop ? new[] { crop } : [],
          .. choices.VrCockpit ? new[] { "-gasvrcockpit=1" } : [],
@@ -356,6 +357,8 @@ internal static partial class VrPlaySession
                     if (steam is null) throw new IOException((build.ThroughSteam ? "Steam" : "Windows") + " could not start GRID Autosport.");
                 using var recenterWatch = !desktop && choices.RecenterDevice is { } recenterDevice
                     ? DeviceRecenter.Watch(SessionFolder(id), recenterDevice, message => Record(id, message)) : null;
+                using var flatWatch = !desktop && choices.FlatDevice is { } flatDevice
+                    ? DeviceRecenter.Watch(SessionFolder(id), flatDevice, message => Record(id, message), FlatScreen.Action, DeviceRecenter.FlatRequestFile) : null;
                 using var panelWatch = !desktop && PanelWheel.Any(choices.PanelWheel)
                     ? PanelWheel.Watch(SessionFolder(id), PanelWheel.Parse(choices.PanelWheel), message => Record(id, message)) : null;
                 var exitCode = WaitForGame(folder, id, requested, build, desktop);

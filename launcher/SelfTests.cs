@@ -111,6 +111,24 @@ internal static class SelfTests
         Check(LauncherSettings.Load(file).RecenterDevice == padButton);
         LauncherSettings.Save(new Choices(RecenterDevice: hat), file);
         Check(LauncherSettings.Load(file).RecenterDevice == hat);
+        // Flat screen toggle: F6 by default, its own key or none, and a button of its own.
+        Check(LauncherSettings.Load(file) is { FlatKey: 117, FlatModifiers: 0, FlatDevice: null });
+        var flatButton = padButton with { Action = FlatScreen.Action, Input = "xinput_button_y" };
+        LauncherSettings.Save(new Choices(FlatKey: 116, FlatModifiers: 4, FlatDevice: flatButton), file);
+        Check(LauncherSettings.Load(file) is { FlatKey: 116, FlatModifiers: 4 } && LauncherSettings.Load(file).FlatDevice == flatButton);
+        LauncherSettings.Save(new Choices(FlatKey: 0), file);
+        Check(LauncherSettings.Load(file) is { FlatKey: 0, FlatModifiers: 0, FlatDevice: null } && !File.ReadAllText(file).Contains("flatScreenDevice"));
+        Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(RecenterKey: 117), file))); // F6 would be both.
+        Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(FlatKey: 0, FlatModifiers: 1), file)));
+        foreach (var bad in new[] { "{\"flatScreenKey\": 121}", "{\"flatScreenKey\": 115, \"flatScreenModifiers\": 2}", "{\"flatScreenKey\": \"F6\"}",
+                                    "{\"flatScreenDevice\": {\"Action\": \"Recenter\", \"Device\": \"Xbox controller\", \"DeviceId\": \"xinput:0\", \"DeviceType\": \"xinput_pad\", \"Input\": \"xinput_button_y\"}}" })
+        {
+            File.WriteAllText(file, bad);
+            Check(Throws<JsonException>(() => LauncherSettings.Load(file)), bad);
+        }
+        File.WriteAllText(file, "{\"recenterKey\": 117}"); // Recenter on F6 from an earlier version: the flat screen starts without a key.
+        Check(LauncherSettings.Load(file) is { RecenterKey: 117, FlatKey: 0 });
+        Check(Throws<IOException>(() => DeviceRecenter.Validate(flatButton)) && Throws<IOException>(() => DeviceRecenter.Validate(padButton, FlatScreen.Action)));
         // VR runtime choice: saved, refused when unknown; Default writes no session file.
         LauncherSettings.Save(new Choices(Runtime: OpenXrRuntimes.SteamVr, SkipIntro: true), file);
         Check(LauncherSettings.Load(file).Runtime == OpenXrRuntimes.SteamVr && LauncherSettings.Load(file).SkipIntro);
@@ -393,7 +411,7 @@ internal static class SelfTests
         File.Delete(HeadsetResolution.StorePath);
         Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(HudFollowView: true), (3072, 3264)).SequenceEqual(
             ["-applaunch", "255220", "-gasvrplay=0123456789abcdef0123456789abcdef", "-gasvrmode=openxr", "-gasvrhudfollow=1",
-             "-gasvrrecenterkey=121", "-gasvrrecentermods=0", "-gasvrkeephorizon=1", "-gasvreyesize=3072x3264", "-gasvrcockpit=1",
+             "-gasvrrecenterkey=121", "-gasvrrecentermods=0", "-gasvrkeephorizon=1", "-gasvrflatkey=117", "-gasvrflatmods=0", "-gasvreyesize=3072x3264", "-gasvrcockpit=1",
              "-gasvrhudparts=31", "-gasvrhuddistance=100", "-gasvrhudsize=100", "-gasvrhudoffset=0,0", "-gasvrscreendistance=150", "-gasvrnightcockpit=2", "-gasvrtexturefilter=1", "-gasvrseatkeys=9,38,40,37,39,0,0,189,187,72",
              "-gasvrpanelpad=40,1,2,4,8,100,200,10000,20000,4000,1000,2000,8000"]));
         var hudArguments = VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(HudShow: false, HudMinimap: false, HudDistance: 12.5m), null);
@@ -433,6 +451,11 @@ internal static class SelfTests
         var shortcut = VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(RecenterKey: 120, RecenterModifiers: 5, KeepHorizonLevel: false), null);
         Check(shortcut.Contains("-gasvrrecenterkey=120") && shortcut.Contains("-gasvrrecentermods=5") && shortcut.Contains("-gasvrkeephorizon=0") && !shortcut.Any(a => a.StartsWith("-gasvreyesize")));
         Check(RecenterShortcut.Label(121, 0) == "F10" && RecenterShortcut.Label(120, 5) == "Ctrl+Shift+F9" && !RecenterShortcut.Valid(115, 2) && !RecenterShortcut.Valid(9, 2));
+        var flat = VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(FlatKey: 118, FlatModifiers: 1), null);
+        Check(flat.Contains("-gasvrflatkey=118") && flat.Contains("-gasvrflatmods=1"));
+        Check(!VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(FlatKey: 0), null).Any(a => a.StartsWith("-gasvrflat")));
+        Check(FlatScreen.Label(117, 0) == "F6" && FlatScreen.Label(0, 0) == "No key" && FlatScreen.Valid(0, 0, 121, 0) && !FlatScreen.Valid(121, 0, 121, 0) &&
+              FlatScreen.Valid(121, 1, 121, 0) && !FlatScreen.Valid(115, 2, 121, 0));
     }
 
     // A fake Steam library with a few cars and routes (and some incomplete ones that must be skipped).
@@ -762,8 +785,10 @@ internal static class SelfTests
         Check(!Find<Button>(form, "EndSession").Visible); // Only while a VR session runs.
         Check(Find<SelectableStatusText>(form, "SessionStatus").Text.Contains("Steam folder"));
         var sections = form.SectionHeaders.Select(h => h.Title).ToArray();
-        Check(sections.SequenceEqual(["Session", "Before you launch", "Practice and Race", "Graphics preset", "VR rendering", "Desktop", .. CockpitTexturePack.Current is null ? Array.Empty<string>() : ["Cockpit textures"], "VR HUD", "VR screen", "Quality settings", "Keyboard shortcuts", "Controller / wheel recenter", "Recenter alignment", "Driving controls", "Force feedback", "Seat position", "Panel controls", "Paths and runtime", "Diagnostics", "Headset check", "VR compatibility", "Launcher preferences", "Career profiles", "Play", "Performance", "Controls & comfort"]));
+        Check(sections.SequenceEqual(["Session", "Before you launch", "Practice and Race", "Graphics preset", "VR rendering", "Desktop", .. CockpitTexturePack.Current is null ? Array.Empty<string>() : ["Cockpit textures"], "VR HUD", "VR screen", "Quality settings", "Keyboard shortcuts", "Controller / wheel buttons", "Recenter alignment", "Driving controls", "Force feedback", "Seat position", "Panel controls", "Paths and runtime", "Diagnostics", "Headset check", "VR compatibility", "Launcher preferences", "Career profiles", "Play", "Performance", "Controls & comfort"]));
         Check(Find<Button>(form, "RecenterKey").Text == "F10" && Find<Label>(form, "RecenterHint").Text.Contains("Press F10"));
+        Check(Find<Button>(form, "FlatScreenKey").Text == "F6" && Find<Label>(form, "FlatScreenHint").Text.Contains("Press F6") &&
+              Find<Label>(form, "FlatScreenDeviceHint").Text == "No controller / wheel button." && !Find<Button>(form, "ClearFlatScreenDevice").Enabled);
         Check(Find<Label>(form, "VrResolutionSummary").Text.Contains("Refresh headset"));
         { var runtimes = Find<ComboBox>(form, "VrRuntime"); Check(runtimes.GetItemText(OpenXrRuntimes.Default) == "OpenXR (system Default)" && runtimes.GetItemText(OpenXrRuntimes.Vdxr) == "VDXR"); }
         form.UseHeadset(Quest3);
@@ -886,6 +911,19 @@ internal static class SelfTests
             Find<CheckBox>(form, "KeepHorizonLevel").Checked = false;
             Find<Button>(form, "SaveSettings").PerformClick();
             Check(LauncherSettings.Load() is { RecenterKey: 120, RecenterModifiers: 1, KeepHorizonLevel: false, LaunchMode: "Race", Car: "sls" });
+            // The flat screen key the same way: not the recenter key; Backspace for none.
+            var flatKey = Find<Button>(form, "FlatScreenKey");
+            flatKey.PerformClick();
+            Check(flatKey.Text.StartsWith("Press") && !Find<Button>(form, "LaunchVR").Enabled);
+            Check(form.CaptureFlatKey(Keys.F9 | Keys.Control) && flatKey.Text.StartsWith("Press") && Find<SelectableStatusText>(form, "SessionNotice").Text.Contains("recenter key"));
+            Check(form.CaptureFlatKey(Keys.Back) && flatKey.Text == "No key" && Find<Label>(form, "FlatScreenHint").Text.StartsWith("No key"));
+            flatKey.PerformClick();
+            Check(form.CaptureFlatKey(Keys.F5 | Keys.Shift) && flatKey.Text == "Shift+F5");
+            key.PerformClick();
+            Check(form.CaptureRecenterKey(Keys.F5 | Keys.Shift) && key.Text.StartsWith("Press") && Find<SelectableStatusText>(form, "SessionNotice").Text.Contains("flat screen key"));
+            Check(form.CaptureRecenterKey(Keys.Escape) && key.Text == "Ctrl+F9");
+            Find<Button>(form, "SaveSettings").PerformClick();
+            Check(LauncherSettings.Load() is { FlatKey: 116, FlatModifiers: 4, RecenterKey: 120, RecenterModifiers: 1 });
             // Collapsing a section is remembered by title and restored.
             var headset = form.SectionHeaders.Single(h => h.Title == "Headset check");
             form.Tabs.SelectedTab = form.Tabs.TabPages.Cast<TabPage>().Single(p => p.Text == "Settings");

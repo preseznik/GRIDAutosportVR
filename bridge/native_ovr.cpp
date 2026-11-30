@@ -74,7 +74,7 @@ uint64_t frame = 0;
 unsigned requestedEyes = 0;
 bool frameOpen = false, recenter = true;
 Rotation originYaw{0, 0, 0, 1}; // Seat reference: heading only, or the whole head pose without Keep horizon level.
-std::atomic<bool> recenterKeyPending{};
+std::atomic<bool> recenterKeyPending{}, flatKeyPending{};
 Vec originPosition{};
 double previousBegin = 0;
 using NativeEyeDesc = EyeDesc* (__thiscall*)(void*, int);
@@ -317,25 +317,30 @@ LRESULT CALLBACK gameWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lP
     case WM_KEYDOWN: case WM_SYSKEYDOWN: case WM_KEYUP: case WM_SYSKEYUP: {
         if (AutosportUseHeadset() && AutosportSeatKey(UINT(wParam), message == WM_KEYDOWN || message == WM_SYSKEYDOWN, (lParam & (1L << 30)) != 0))
             return 0;
-        // The launcher's recenter shortcut, matched with exactly its modifiers. It is consumed so
-        // the game and Windows do not also act on it (F10 would open the system menu).
-        unsigned key{}, modifiers{};
-        if (!AutosportUseHeadset() || !AutosportRecenterShortcut(key, modifiers) || wParam != key) break;
-        // Physical modifier state: the window thread's GetKeyState snapshot goes stale when the
-        // game loses focus mid-keystroke (e.g. Alt+Tab leaves Alt "held"). Alt also sets bit 29.
-        auto down = [](int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; };
-        const unsigned held = (down(VK_CONTROL) ? 1u : 0u) | (down(VK_MENU) || (lParam & (1L << 29)) ? 2u : 0u) | (down(VK_SHIFT) ? 4u : 0u);
-        if (held != modifiers) {
-            if (message == WM_KEYDOWN || message == WM_SYSKEYDOWN)
-                AutosportLog("Recenter key ignored: modifiers held=%u expected=%u frame=%llu", held, modifiers, frame);
-            break;
+        // The launcher's recenter and flat screen shortcuts, matched with exactly their modifiers. They
+        // are consumed so the game and Windows do not also act on them (F10 would open the system menu).
+        if (!AutosportUseHeadset()) break;
+        struct Shortcut { bool (*read)(unsigned&, unsigned&); std::atomic<bool>* pending; const char* name; };
+        for (const Shortcut& shortcut : {Shortcut{AutosportRecenterShortcut, &recenterKeyPending, "Recenter"},
+                                         Shortcut{AutosportFlatScreenShortcut, &flatKeyPending, "Flat screen"}}) {
+            unsigned key{}, modifiers{};
+            if (!shortcut.read(key, modifiers) || wParam != key) continue;
+            // Physical modifier state: the window thread's GetKeyState snapshot goes stale when the
+            // game loses focus mid-keystroke (e.g. Alt+Tab leaves Alt "held"). Alt also sets bit 29.
+            auto down = [](int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; };
+            const unsigned held = (down(VK_CONTROL) ? 1u : 0u) | (down(VK_MENU) || (lParam & (1L << 29)) ? 2u : 0u) | (down(VK_SHIFT) ? 4u : 0u);
+            const bool pressed = message == WM_KEYDOWN || message == WM_SYSKEYDOWN;
+            if (held != modifiers) {
+                if (pressed) AutosportLog("%s key ignored: modifiers held=%u expected=%u frame=%llu", shortcut.name, held, modifiers, frame);
+                continue;
+            }
+            if (pressed && !(lParam & (1L << 30))) {
+                *shortcut.pending = true;
+                AutosportLog("%s shortcut pressed key=%u modifiers=%u frame=%llu", shortcut.name, key, modifiers, frame);
+            }
+            return 0;
         }
-        const bool pressed = message == WM_KEYDOWN || message == WM_SYSKEYDOWN;
-        if (pressed && !(lParam & (1L << 30))) {
-            recenterKeyPending = true;
-            AutosportLog("Recenter shortcut pressed key=%u modifiers=%u frame=%llu", key, modifiers, frame);
-        }
-        return 0;
+        break;
     }
     case WM_SIZE:
         if (wParam == SIZE_MINIMIZED || wParam == SIZE_RESTORED)
@@ -413,6 +418,13 @@ Hmd* __cdecl createHmd(int index) {
     recenter = true;
     AutosportLog("native Oculus device created (AVX)");
     return &hmd;
+}
+
+// The flat screen key or button pressed since the last frame switches between stereo and the seated
+// screen before this frame's presentation is fixed.
+void takeFlatScreenToggle() {
+    if (flatKeyPending.exchange(false)) AutosportToggleFlatScreen("key");
+    if (AutosportTakeDeviceFlatScreen()) AutosportToggleFlatScreen("controller / wheel button");
 }
 
 void closeFrame() {
@@ -519,11 +531,14 @@ void applyViews(const BridgeView (&views)[2], bool flat) {
         originPosition = center;
         recenter = false;
     }
+    // Flat screen toggle: the race as on a monitor. The head stays at the recentered seat, facing
+    // forward, with both eyes at its centre, so looking around does not move the picture.
+    const bool still = flat && AutosportFlatScreenToggled();
     for (int eye = 0; eye != 2; ++eye) {
         auto& v = views[eye];
         Rotation q{v.orientation[0], v.orientation[1], v.orientation[2], v.orientation[3]};
         Vec pos{v.position[0], v.position[1], v.position[2]};
-        poses[eye] = {multiply(originYaw, q), rotate(originYaw, sub(center, originPosition))};
+        poses[eye] = still ? Pose{{0, 0, 0, 1}, {}} : Pose{multiply(originYaw, q), rotate(originYaw, sub(center, originPosition))};
         Fov fov{std::tan(v.fov[2]), -std::tan(v.fov[3]), -std::tan(v.fov[0]), std::tan(v.fov[1])};
         if (flat) {
             // Centred, and at least 16:9: the game lays its menus, loading cards and intro
@@ -539,7 +554,7 @@ void applyViews(const BridgeView (&views)[2], bool flat) {
             // (tangents scaled, as GRID2VR). The submitted layer carries the same crop (xr_bridge).
             fov.left *= keepX; fov.right *= keepX; fov.up *= keepY; fov.down *= keepY;
         }
-        setOptics(eye, fov, rotate(conjugate(q), sub(center, pos)));
+        setOptics(eye, fov, still ? Vec{} : rotate(conjugate(q), sub(center, pos)));
     }
 }
 
@@ -550,6 +565,7 @@ Timing* __cdecl beginFrame(Timing* timing, Hmd* target, unsigned) {
     closeFrame();
     ++hmdBegins;
     ++frame; // GRID passes frameIndex=0 on every call. This serial identifies one native begin/end pair.
+    takeFlatScreenToggle();
     AutosportSampleVehicleCamera(); // Fixes this frame's presentation (stereo or seated screen).
     AutosportBeginLoadingOverlayFrame(frame, !AutosportFlatScreen());
     BridgeView views[2]{};
@@ -645,6 +661,7 @@ bool showMenuPresent(IDXGISwapChain* chain) {
     static bool showing;
     if (!AutosportUseHeadset() || !descriptors || chain != config.chain) return false;
     const bool hmdIdle = seenBegins == hmdBegins;
+    if (hmdIdle) takeFlatScreenToggle();
     seenBegins = hmdBegins;
     if (!hmdIdle) {
         if (showing) AutosportLog("Menu presents on the seated screen ended at native frame=%llu", frame);

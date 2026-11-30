@@ -47,7 +47,7 @@ internal sealed partial class MainForm
         Row(performance, renderScale); Move(performance, refreshHeadset); Row(performance, vrSummary);
         Note(performance, "Recommend for this PC suggests a preset and VR render scale from your last VR session, or from your graphics card and headset. Game settings keeps the quality you chose in GRID Autosport. Save or launch to keep your choices.");
         QuickSection(performance, "Controls & comfort");
-        Row(performance, recenter); Move(performance, Named("DrivingActions")); Row(performance, hudShow);
+        Row(performance, recenter); Row(performance, flatKeyButton); Move(performance, Named("DrivingActions")); Row(performance, hudShow);
         var comfort = new FlowLayoutPanel { Name = "SimpleComfortActions", AutoSize = true, WrapContents = true, Margin = new Padding(0, 0, 0, 8) };
         comfort.Controls.Add(simpleSeat); Fixed(performance, comfort);
         Note(performance, "Advanced shows every graphics, VR, controls and runtime option. Switching views keeps every choice, including ones Simple does not show.");

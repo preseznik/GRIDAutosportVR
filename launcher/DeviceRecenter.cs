@@ -1,6 +1,7 @@
 // Ported from GRID2VR/launcher/DeviceRecenter.cs (2026-11-13): recenter from a controller or
 // wheel button. GRID2VR runs a hidden helper process; here the launcher itself already waits for
-// the game for the whole session (VrPlaySession.Run), so the watcher is a thread of it.
+// the game for the whole session (VrPlaySession.Run), so the watcher is a thread of it. The flat
+// screen button (FlatScreen) is watched the same way, with its own request file.
 using System.Text.Json;
 
 namespace GRIDAutosportVR;
@@ -20,26 +21,27 @@ internal sealed class RecenterEdge
 
 internal static class DeviceRecenter
 {
-    // The bridge (game_device.cpp) consumes this file from the play session folder and recenters
-    // exactly as the keyboard shortcut does.
-    internal const string RequestFile = "recenter.request";
+    // The bridge (game_device.cpp) consumes these files from the play session folder and recenters,
+    // or switches the flat screen, exactly as the keyboard shortcut does.
+    internal const string RequestFile = "recenter.request", FlatRequestFile = "flat.request";
 
-    public static void Validate(DrivingBinding binding)
+    // action: "Recenter" or FlatScreen.Action, the binding's own action name.
+    public static void Validate(DrivingBinding binding, string action = "Recenter")
     {
         // Device validation is shared with the driving bindings; no game binding is made.
         new DrivingControls { Bindings = [binding with { Action = "Change View" }] }.Validate();
-        if (binding.Action != "Recenter" || binding.Keyboard || DrivingInput.IsAxis(binding))
-            throw new IOException("Recenter needs a controller or wheel button or hat direction.");
+        if (binding.Action != action || binding.Keyboard || DrivingInput.IsAxis(binding))
+            throw new IOException(action + " needs a controller or wheel button or hat direction.");
     }
 
-    public static string ToJson(DrivingBinding binding) { Validate(binding); return JsonSerializer.Serialize(binding); }
+    public static string ToJson(DrivingBinding binding, string action = "Recenter") { Validate(binding, action); return JsonSerializer.Serialize(binding); }
 
-    public static DrivingBinding FromJson(string json)
+    public static DrivingBinding FromJson(string json, string action = "Recenter", string key = "recenterDevice")
     {
-        if (json.Length > 4096) throw new JsonException("recenterDevice exceeds its size limit.");
-        var binding = JsonSerializer.Deserialize<DrivingBinding>(json) ?? throw new JsonException("recenterDevice is empty.");
-        try { Validate(binding); }
-        catch (IOException error) { throw new JsonException("recenterDevice: " + error.Message, error); }
+        if (json.Length > 4096) throw new JsonException(key + " exceeds its size limit.");
+        var binding = JsonSerializer.Deserialize<DrivingBinding>(json) ?? throw new JsonException(key + " is empty.");
+        try { Validate(binding, action); }
+        catch (IOException error) { throw new JsonException(key + ": " + error.Message, error); }
         return binding;
     }
 
@@ -54,9 +56,11 @@ internal static class DeviceRecenter
 
     // Polls the bound device every 25 ms until disposed and writes one request file per press
     // (none while the bridge has not consumed the previous one). Read-only, nonexclusive input.
-    public static IDisposable Watch(string sessionFolder, DrivingBinding binding, Action<string> record)
+    public static IDisposable Watch(string sessionFolder, DrivingBinding binding, Action<string> record,
+        string action = "Recenter", string requestFile = RequestFile)
     {
-        Validate(binding);
+        Validate(binding, action);
+        var name = "Controller " + action.ToLowerInvariant();
         var stop = new ManualResetEventSlim();
         var thread = new Thread(() =>
         {
@@ -82,7 +86,7 @@ internal static class DeviceRecenter
                         var sample = device is null ? DrivingInput.Sample.Empty() : input!.Read(device);
                         if (edge.Update(sample.Connected != 0, Down(binding, sample)))
                         {
-                            try { using var file = new FileStream(Path.Combine(sessionFolder, RequestFile), FileMode.CreateNew, FileAccess.Write, FileShare.Read); requests++; }
+                            try { using var file = new FileStream(Path.Combine(sessionFolder, requestFile), FileMode.CreateNew, FileAccess.Write, FileShare.Read); requests++; }
                             catch (IOException) { } // The bridge has not taken the previous request yet.
                         }
                         if (sample.Connected == 0) device = null;
@@ -91,10 +95,10 @@ internal static class DeviceRecenter
                     }
                 }
                 finally { input?.Dispose(); }
-                record($"Controller recenter: {requests} request(s) from {DrivingInput.Description(binding)}.");
+                record($"{name}: {requests} request(s) from {DrivingInput.Description(binding)}.");
             }
-            catch (Exception error) { record("Controller recenter stopped: " + error.Message); }
-        }) { IsBackground = true, Name = "Controller recenter" };
+            catch (Exception error) { record(name + " stopped: " + error.Message); }
+        }) { IsBackground = true, Name = name };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         return new Stopper(() => { stop.Set(); thread.Join(2000); });

@@ -31,7 +31,7 @@ internal static class SimpleViewTests
         try
         {
             Check(!form.AdvancedView && form.Tabs.TabPages.Cast<TabPage>().Select(p => p.Text).SequenceEqual(["Quick start"]));
-            foreach (var name in new[] { "VrRuntime", "LaunchMode", "GraphicsPreset", "RecommendGraphics", "VrMsaa", "LastVrPerformance", "VrRenderScale", "RecenterKey", "DrivingControls", "HudShow", "SimpleSeat", "LaunchVR" })
+            foreach (var name in new[] { "VrRuntime", "LaunchMode", "GraphicsPreset", "RecommendGraphics", "VrMsaa", "LastVrPerformance", "VrRenderScale", "RecenterKey", "FlatScreenKey", "DrivingControls", "HudShow", "SimpleSeat", "LaunchVR" })
                 Check(form.Controls.Find(name, true).Length == 1, name);
             Check(form.Controls.Find("Shadows", true).Length == 0 && form.Controls.Find("ForceFeedbackOverride", true).Length == 0);
             Check(form.SectionHeaders.Where(h => h.Parent is not null && h.FindForm() == form).Select(h => h.Title).SequenceEqual(["Play", "Performance", "Controls & comfort"]));
