@@ -1,4 +1,5 @@
 #include "performance_display.h"
+#include "bridge_api.h"
 #include <dxgi.h>
 #include <pdh.h>
 #include <pdhmsg.h>
@@ -171,15 +172,12 @@ bool PerformanceDisplay::Initialize(XrSession session, XrSpace head, ID3D11Devic
         count != images_.size()) { Shutdown(); return false; }
     for (const auto& image : images_) if (!image.texture) { Shutdown(); return false; }
     context_ = context;
-    // Follows the view: 1.5 m ahead and below the centre, or nearer than the HUD plane.
-    const float scale = Scale(hudDistance, 1.5f);
     layer_.space = head;
     layer_.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
     layer_.subImage.swapchain = chain_;
     layer_.subImage.imageRect.extent = {int32_t(Width), int32_t(Height)};
     layer_.pose.orientation.w = 1;
-    layer_.pose.position = {0, -.45f * scale, -1.5f * scale};
-    layer_.size = {.75f * scale, .075f * scale};
+    place(hudDistance);
     enabled_ = true;
     return true;
 }
@@ -217,8 +215,16 @@ bool PerformanceDisplay::upload(uint64_t now, double fps, double displayHz, doub
     return true;
 }
 
+// Follows the view: 1.5 m ahead and below the centre, or nearer than the HUD plane.
+void PerformanceDisplay::place(float hudDistance) {
+    const float scale = Scale(hudDistance, 1.5f);
+    layer_.pose.position = {0, -.45f * scale, -1.5f * scale};
+    layer_.size = {.75f * scale, .075f * scale};
+}
+
 const XrCompositionLayerQuad* PerformanceDisplay::Layer(uint64_t now, double fps, double displayHz, double gpu, bool& gpuUsed) {
     if (!enabled_) return nullptr;
+    place(AutosportHudDistance()); // the seat panel's HUD page can bring the HUD closer during a race
     if (!upload(now, fps, displayHz, gpu, gpuUsed)) { enabled_ = false; return nullptr; }
     return ready_ ? &layer_ : nullptr;
 }

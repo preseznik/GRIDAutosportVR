@@ -70,6 +70,7 @@ public:
     // The picture as RGBA bytes (Width x Height): "FPS 89.9/90  GPU 72%", amber while below 95% of the rate.
     static std::vector<uint32_t> Pixels(double fps, double displayHz, double gpu);
 private:
+    void place(float hudDistance);
     XrSwapchain chain_{};
     XrCompositionLayerQuad layer_{XR_TYPE_COMPOSITION_LAYER_QUAD};
     std::vector<XrSwapchainImageD3D11KHR> images_;
