@@ -235,6 +235,17 @@ internal static class GraphicsPresetTests
         Check(GraphicsRecommendation.Recommend(Quest3, gpu, Measured(45, 40, 1, ultra.Quality, "8xmsaa"), current).Reason.Contains("different quality"));
         Check(GraphicsRecommendation.Recommend(Quest3 with { Width = 2000 }, gpu, Measured(45, 40, 1, balanced.Quality), current).Reason.StartsWith("Estimated"));
         Check(GraphicsRecommendation.Recommend(Quest3, gpu, Measured(45, 40, 1, balanced.Quality) with { Windows = 3 }, current).Reason.StartsWith("Estimated"));
+        // Field of view: a session measured with the same crop is used (its smaller eye is still this headset);
+        // one with another crop is not, and a crop lets the estimate keep more render scale.
+        var narrow = current with { VrFieldOfView = 70 };
+        var croppedEye = Quest3.LaunchRender(100, 70, 70);
+        var croppedRun = Measured(45, 40, 1, balanced.Quality) with { EyeWidth = croppedEye.Width, EyeHeight = croppedEye.Height, FovX = 70, FovY = 70 };
+        Check(GraphicsRecommendation.Recommend(Quest3, gpu, croppedRun, narrow) is { Preset: GraphicsRecommendation.Keep, Scale: 65 });
+        Check(GraphicsRecommendation.Recommend(Quest3, gpu, croppedRun, current).Reason.Contains("different quality"));
+        Check(GraphicsRecommendation.Recommend(Quest3, gpu, Measured(45, 40, 1, balanced.Quality), narrow).Reason.Contains("different quality"));
+        var wide = GraphicsRecommendation.Recommend(Quest3 with { Width = 5000, Height = 5000 }, gpu, null, new Choices());
+        var trimmed = GraphicsRecommendation.Recommend(Quest3 with { Width = 5000, Height = 5000 }, gpu, null, new Choices(VrFieldOfView: 70));
+        Check(trimmed.Scale > wide.Scale, $"{wide.Scale} {trimmed.Scale}");
     }
 
     private static void Performance(string data)
@@ -248,6 +259,16 @@ internal static class GraphicsPresetTests
         var captured = VrPerformance.Capture(session, new Choices(GraphicsQuality: ultra.Quality, VrMsaa: "off"), (3072, 3264));
         Check(captured is { Usable: true, Dips: false, SomeDips: true, HeldRate: true, Windows: 42, EyeWidth: 3072 } && VrPerformance.Load() == captured);
         Check(captured!.Describe() == "90 FPS median, 72 low (headset 90 Hz) · mostly holding the headset rate, 7% of seconds dropped · 100% render scale · Ultra quality, VR anti-aliasing Off.", captured.Describe());
+        Check(captured is { FovX: 100, FovY: 100 });
+        // A file from 0.2.10 and earlier has no field of view: the full view.
+        var stored = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(VrPerformance.StorePath))!.AsObject();
+        stored.Remove("FovX"); stored.Remove("FovY");
+        File.WriteAllText(VrPerformance.StorePath, stored.ToJsonString());
+        Check(VrPerformance.Load() == captured);
+        var trimmedRun = VrPerformance.Capture(session, new Choices(GraphicsQuality: ultra.Quality, VrMsaa: "off", VrFieldOfView: 70), (2150, 2284), (70, 70));
+        Check(trimmedRun is { FovX: 70, FovY: 70, EyeWidth: 2150 } && VrPerformance.Load() == trimmedRun && trimmedRun.Describe().Contains("100% render scale · field of view 70% wide and 70% high · Ultra"), trimmedRun!.Describe());
+        File.Delete(VrPerformance.StorePath);
+        captured = VrPerformance.Capture(session, new Choices(GraphicsQuality: ultra.Quality, VrMsaa: "off"), (3072, 3264));
         File.WriteAllText(Path.Combine(session, "performance.json"), "{\"schema\":2}");
         Check(VrPerformance.Capture(session, new Choices(), null) is null && VrPerformance.Load() == captured);
         File.WriteAllText(VrPerformance.StorePath, "{\"Quality\":\"Shadows=ultra\"}");

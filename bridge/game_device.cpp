@@ -618,6 +618,28 @@ bool AutosportEyeSizeRequest(unsigned& width, unsigned& height) {
     width = eyeWidth; height = eyeHeight;
     return true;
 }
+// -gasvrfov=X,Y: percent of each stereo eye's width and height kept, 10-100 (GRID2VR's crop). The
+// launcher passes it only with -gasvreyesize, which it shrinks by the same percentages so pixels stay
+// square. Applied only together with an eye size, and never to the seated screen.
+bool AutosportFieldOfView(float& x, float& y) {
+    static float fovX = 1.f, fovY = 1.f;
+    static const bool cropped = [] {
+        unsigned eyeW{}, eyeH{};
+        const wchar_t* arg = wcsstr(GetCommandLineW(), L" -gasvrfov=");
+        unsigned px{}, py{};
+        if (!arg || swscanf_s(arg, L" -gasvrfov=%u,%u", &px, &py) != 2 || px < 10 || px > 100 || py < 10 || py > 100 ||
+            (px == 100 && py == 100)) return false;
+        if (!AutosportEyeSizeRequest(eyeW, eyeH)) {
+            AutosportLog("VR field of view %u%% x %u%% ignored: no -gasvreyesize", px, py);
+            return false;
+        }
+        fovX = px / 100.f; fovY = py / 100.f;
+        AutosportLog("VR field of view cropped to %u%% wide, %u%% high (eye %ux%u)", px, py, eyeW, eyeH);
+        return true;
+    }();
+    x = fovX; y = fovY;
+    return cropped;
+}
 bool AutosportHudFollowsView() { return uiComparison ? captures == 1 : hudFollowsView; }
 bool AutosportHudParts(unsigned& mask) { mask = hudParts; return hudPartsForced; }
 float AutosportHudDistance() { return hudDistanceCm.load() / 100.f; }

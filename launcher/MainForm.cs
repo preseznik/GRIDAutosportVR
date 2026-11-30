@@ -15,6 +15,7 @@ internal sealed partial class MainForm : LauncherForm
     private readonly Button browse = Button("Choose game folder…", "BrowseGame"), query = Button("Check runtime", "CheckRuntime"),
         pattern = Button("Show eye markers", "EyeMarkers"), defaults = Button("Restore defaults", "LauncherDefaults");
     private readonly CheckBox hudFollow = new() { Name = "HudFollowView", AccessibleName = "HUD follows view", AccessibleDescription = HudHelp, Text = "On", AutoSize = true };
+    private const string FieldOfViewHelp = "Field of view trims the edges of your view while you drive and renders a proportionally smaller picture, for more performance: at 70% the game draws about half the pixels. Objects keep their normal size, and the trimmed edges stay black. All edges trims the view evenly; Top and bottom (helmet) keeps the full width, like looking out of a helmet visor. Menus, loading screens and videos keep their full screen, a little less sharp at low values. The HUD keeps its place: if its edges fall in the trimmed area, make it smaller under VR HUD → Size. Applies to the next VR launch.";
     private const string HudPartsHelp = "Show HUD and the HUD parts replace the game's own HUD options (Options → HUD Options) in VR sessions; your game settings stay as they are.";
     private const string HudPlacementHelp = "With Follow view off, Distance sets how far ahead of your seat the HUD appears (it keeps the same apparent size), Size makes it smaller or larger, and Height and Sideways move it. Close and small, just in front of the dashboard or wheel, it looks like part of the cockpit; placed behind the dashboard it would float through it. The HUD moves as a whole, and one placement is used for every car. In the cockpit, Tab then H adjusts it live: Up / Down height, Left / Right distance, Shift with Left / Right sideways, + / − size, Enter saves.";
     private readonly CheckBox hudShow = new() { Name = "HudShow", AccessibleName = "Show HUD", Text = "On", Checked = true, AutoSize = true },
@@ -30,6 +31,10 @@ internal sealed partial class MainForm : LauncherForm
     private DateTime hudFileSeen;
     private readonly AppearanceSwitch modernInterface = new();
     private readonly RenderScaleSlider renderScale = new() { Name = "VrRenderScale", AccessibleName = "VR render scale" };
+    // Graphics -> VR rendering -> Field of view and Crop (GRID2VR's, the bridge's -gasvrfov).
+    private readonly RenderScaleSlider vrFieldOfView = new(FieldOfView.Minimum, 100, FieldOfView.SuggestedMinimum, $"{FieldOfView.SuggestedMinimum}% suggested minimum")
+        { Name = "VrFieldOfView", AccessibleName = "VR field of view" };
+    private readonly ComboBox vrFieldOfViewCrop = new() { Name = "VrFieldOfViewCrop", AccessibleName = "Field of view crop", DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     private readonly Button refreshHeadset = Button("Refresh headset", "RefreshHeadset");
     private readonly Label vrSummary = TextLabel("");
     private HeadsetResolution? headsetResolution = HeadsetResolution.Load();
@@ -179,6 +184,11 @@ internal sealed partial class MainForm : LauncherForm
         vrSummary.Name = "VrResolutionSummary"; vrSummary.Tag = "hint";
         Field(graphics, "Next VR launch", vrSummary);
         graphics.Controls.Add(TextLabel("100% renders each eye at the connected headset's recommended resolution. Lower values trade detail for performance; higher values sharpen the image and use more GPU time and memory. Headset output stays at 100%. The launcher reads the headset's resolution before every VR launch."));
+        Field(graphics, "Field of view", vrFieldOfView);
+        foreach (var (id, label) in FieldOfView.Labels) vrFieldOfViewCrop.Items.Add(new Option(id, label));
+        vrFieldOfViewCrop.SelectedIndex = 0;
+        Field(graphics, "Crop", vrFieldOfViewCrop);
+        graphics.Controls.Add(TextLabel(FieldOfViewHelp));
         foreach (var (id, label) in TextureFilters.Labels) textureFiltering.Items.Add(new Option(id, label));
         textureFiltering.SelectedIndex = 1;
         Field(graphics, "Texture filtering", textureFiltering);
@@ -410,6 +420,8 @@ internal sealed partial class MainForm : LauncherForm
         };
         UpdateDrivingSummary();
         renderScale.ValueChanged += (_, _) => { UpdateVrSummary(); GraphicsEdited(); ChoiceEdited(); };
+        vrFieldOfView.ValueChanged += (_, _) => { UpdateVrSummary(); ChoiceEdited(); };
+        vrFieldOfViewCrop.SelectedIndexChanged += (_, _) => { UpdateVrSummary(); ChoiceEdited(); };
         refreshHeadset.Click += async (_, _) => await RunProbeAsync(false);
         recenter.Click += (_, _) => { capturingRecenter = true; recenter.Text = "Press a key…"; notice.Text = "Press the new recenter key, or Escape to cancel."; EnableActions(); };
         recenter.LostFocus += (_, _) => { if (capturingRecenter) { capturingRecenter = false; UpdateRecenterLabel(); EnableActions(); } };
@@ -463,7 +475,8 @@ internal sealed partial class MainForm : LauncherForm
         ffbOverride.Checked, ffbStrength.Value, ffbWeight.Value, ffbVibration.Value, graphicsQuality, MsaaChoice,
         diagnosticLogging.Checked, performanceDisplay.Checked, classicColor.Checked,
         (textureFiltering.SelectedItem as Option)?.Id ?? TextureFilters.Sharp, (cockpitLight.SelectedItem as Option)?.Id ?? CockpitLights.Always, chosenTime))) with
-        { HudSize = hudSize.Value, HudRight = hudRight.Value, HudUp = hudUp.Value };
+        { HudSize = hudSize.Value, HudRight = hudRight.Value, HudUp = hudUp.Value, VrFieldOfView = vrFieldOfView.Value, VrFieldOfViewCrop = FieldOfViewCrop };
+    private string FieldOfViewCrop => (vrFieldOfViewCrop.SelectedItem as Option)?.Id ?? FieldOfView.All;
 
     private void RefreshForceFeedback()
     {
@@ -595,6 +608,8 @@ internal sealed partial class MainForm : LauncherForm
         seatKeys = SeatKeys.TryParse(choices.SeatKeys, out var keys) ? keys : SeatKeys.Parse(SeatKeys.Default); UpdateSeatKeys();
         modernInterface.Checked = choices.ModernInterface;
         renderScale.Value = choices.VrRenderScale;
+        vrFieldOfViewCrop.SelectedIndex = Math.Max(0, Array.IndexOf(FieldOfView.Crops, choices.VrFieldOfViewCrop));
+        vrFieldOfView.Value = choices.VrFieldOfView;
         recenterKey = choices.RecenterKey; recenterModifiers = choices.RecenterModifiers; UpdateRecenterLabel();
         recenterDevice = choices.RecenterDevice; UpdateDeviceRecenter();
         keepHorizonLevel.Checked = choices.KeepHorizonLevel;
@@ -1152,7 +1167,8 @@ internal sealed partial class MainForm : LauncherForm
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { drivingSummary.Text = "Could not read the driving controls: " + error.Message; }
     }
 
-    internal void UpdateVrSummary() => vrSummary.Text = headsetResolution?.Summary(renderScale.Value) ??
+    internal void UpdateVrSummary() => vrSummary.Text = headsetResolution?.Summary(renderScale.Value,
+        FieldOfViewCrop == FieldOfView.Vertical ? 100 : vrFieldOfView.Value, vrFieldOfView.Value) ??
         "Connect your headset and choose Refresh headset to see the render size. VR launches read it automatically.";
 
     internal void UseHeadset(HeadsetResolution? value) { headsetResolution = value; UpdateVrSummary(); }
@@ -1211,6 +1227,8 @@ internal sealed partial class MainForm : LauncherForm
         tips.SetToolTip(ffbOverride, ForceFeedbackHelp);
         tips.SetToolTip(textureFiltering, "How sharply the game's textures are filtered in VR. 16x anisotropic (default) keeps walls and the road sharp at steep angles; Steadier distance trades a little distant sharpness for less flicker in fine detail; Game keeps the game's own, mostly 4x.");
         tips.SetToolTip(cockpitLight, "Always (default): the inside of the car keeps a faint light in night races and its detail in shade and tunnels in day races, instead of turning pure black. At night: only in night races. Off: the game's own cockpit.");
+        tips.SetToolTip(vrFieldOfView, "Lower values trim the edges of your VR view and render a proportionally smaller picture, which saves GPU time. 100% (default) keeps the headset's full view; objects keep their normal size. Below the suggested 50% the view gets very narrow. Applies to the next VR launch.");
+        tips.SetToolTip(vrFieldOfViewCrop, "All edges trims the view evenly. Top and bottom keeps the full width, like looking out of a helmet visor. Applies when Field of view is below 100%.");
         tips.SetToolTip(classicColor, "On: the lighter, lower-contrast colors of version 0.2.0 and earlier. Off (default): the headset matches the game on a monitor.");
         tips.SetToolTip(diagnosticLogging, "On: the next VR launch saves extra troubleshooting detail in its session logs (a line a second while driving). Leave off for normal play.");
         tips.SetToolTip(performanceDisplay, "On: the next VR launch shows FPS (frames sent to the headset each second, against its refresh rate) and GPU usage (the graphics card's busiest engine, other applications included) in a small panel below your view. N/A means unavailable.");

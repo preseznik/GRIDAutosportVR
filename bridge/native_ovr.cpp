@@ -534,6 +534,10 @@ void applyViews(const BridgeView (&views)[2], bool flat) {
             const float vertical = .5f * (fov.up + fov.down);
             const float horizontal = (std::max)(.5f * (fov.left + fov.right), vertical * widescreen);
             fov = {vertical, vertical, horizontal, horizontal};
+        } else if (float keepX, keepY; AutosportFieldOfView(keepX, keepY)) {
+            // VR field of view: the stereo eye keeps the middle of its view about the optical axis
+            // (tangents scaled, as GRID2VR). The submitted layer carries the same crop (xr_bridge).
+            fov.left *= keepX; fov.right *= keepX; fov.up *= keepY; fov.down *= keepY;
         }
         setOptics(eye, fov, rotate(conjugate(q), sub(center, pos)));
     }

@@ -22,8 +22,12 @@ internal sealed record Choices(bool HudFollowView = false, bool ModernInterface 
     bool StabilityControl = false, bool CorneringAssist = false, bool SteeringAssist = false, bool FullDamage = true,
     int AiDifficulty = 2, int Flashbacks = 5,
     bool DesktopVSync = true, string DesktopMsaa = GraphicsCatalog.GameSettings, string DesktopDisplay = GraphicsCatalog.GameSettings,
-    int HudSize = 100, int HudRight = 0, int HudUp = 0)
+    int HudSize = 100, int HudRight = 0, int HudUp = 0, int VrFieldOfView = 100, string VrFieldOfViewCrop = FieldOfView.All)
 {
+    // Graphics -> VR rendering -> Field of view and Crop (FieldOfView): percent of the width and height each eye keeps.
+    internal int FieldOfViewX => VrFieldOfViewCrop == FieldOfView.Vertical ? 100 : VrFieldOfView;
+    internal int FieldOfViewY => VrFieldOfView;
+
     // Graphics -> VR HUD: the seated HUD's placement (HudPlacementFile.cs), with HudDistance.
     internal HudPlacement Hud => new(HudDistance, HudSize, HudRight, HudUp);
     internal Choices WithHud(HudPlacement hud) => this with { HudDistance = hud.Distance, HudSize = hud.Size, HudRight = hud.Right, HudUp = hud.Up };
@@ -60,6 +64,20 @@ internal static class TextureFilters
         [(Game, "Game (mostly 4x anisotropic)"), (Sharp, "16x anisotropic"), (Steady, "16x and steadier distance")];
     // The bridge's argument, or null for the game's own filtering.
     public static string? Argument(string id) => id switch { Sharp => "-gasvrtexturefilter=1", Steady => "-gasvrtexturefilter=2", _ => null };
+}
+
+// Graphics -> VR rendering -> Field of view and Crop, as GRID2VR: each eye keeps the middle of its view
+// (bridge -gasvrfov=X,Y), and the launcher renders a proportionally smaller eye (HeadsetResolution).
+// All edges trims width and height alike; Top and bottom (helmet) keeps the full width.
+internal static class FieldOfView
+{
+    public const int Minimum = 10, SuggestedMinimum = 50;
+    public const string All = "all", Vertical = "vertical";
+    public static readonly string[] Crops = [All, Vertical];
+    public static readonly (string Id, string Label)[] Labels = [(All, "All edges (default)"), (Vertical, "Top and bottom (helmet)")];
+    public static bool Valid(int percent, string crop) => percent is >= Minimum and <= 100 && Crops.Contains(crop);
+    // The bridge's argument for the field of view a launch uses, or null for the full view.
+    public static string? Argument(int x, int y) => x < 100 || y < 100 ? $"-gasvrfov={x},{y}" : null;
 }
 
 internal static class LauncherSettings
@@ -251,7 +269,9 @@ internal static class LauncherSettings
             ReadText(document, "desktopDisplay", GraphicsCatalog.GameSettings, GraphicsCatalog.ValidDisplay, fileName),
             ReadRange(document, "hudSize", 100, HudPlacement.MinSize, HudPlacement.MaxSize, fileName),
             ReadRange(document, "hudRight", 0, -HudPlacement.MaxRight, HudPlacement.MaxRight, fileName),
-            ReadRange(document, "hudUp", 0, HudPlacement.MinUp, HudPlacement.MaxUp, fileName));
+            ReadRange(document, "hudUp", 0, HudPlacement.MinUp, HudPlacement.MaxUp, fileName),
+            ReadRange(document, "vrFieldOfView", 100, FieldOfView.Minimum, 100, fileName),
+            ReadText(document, "vrFieldOfViewCrop", FieldOfView.All, FieldOfView.Crops.Contains, fileName));
     }
 
     public static void Save(Choices choices, string? fileName = null)
@@ -262,6 +282,9 @@ internal static class LauncherSettings
         document["hudFollowView"] = choices.HudFollowView;
         document["modernInterface"] = choices.ModernInterface;
         document["vrRenderScale"] = choices.VrRenderScale;
+        if (!FieldOfView.Valid(choices.VrFieldOfView, choices.VrFieldOfViewCrop)) throw new ArgumentException("Unsupported VR field of view.");
+        document["vrFieldOfView"] = choices.VrFieldOfView;
+        document["vrFieldOfViewCrop"] = choices.VrFieldOfViewCrop;
         document["recenterKey"] = choices.RecenterKey;
         document["recenterModifiers"] = choices.RecenterModifiers;
         document["keepHorizonLevel"] = choices.KeepHorizonLevel;

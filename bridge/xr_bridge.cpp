@@ -890,6 +890,13 @@ bool Bridge::submit(const RECT (&rects)[2], DXGI_FORMAT sourceFormat, BridgePres
         auto& view = projections[i];
         view.type = XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW;
         view.pose = located[i].pose; view.fov = located[i].fov;
+        // VR field of view: the same crop the game's stereo projection got (native_ovr applyViews).
+        // The seated screen's frames keep the full view.
+        if (float keepX, keepY; !flat && AutosportFieldOfView(keepX, keepY)) {
+            auto crop = [](float angle, float keep) { return std::atan(std::tan(angle) * keep); };
+            view.fov = {crop(view.fov.angleLeft, keepX), crop(view.fov.angleRight, keepX),
+                        crop(view.fov.angleUp, keepY), crop(view.fov.angleDown, keepY)};
+        }
         view.subImage.swapchain = chain.handle;
         view.subImage.imageRect.extent = {int32_t(chain.width),int32_t(chain.height)};
     }

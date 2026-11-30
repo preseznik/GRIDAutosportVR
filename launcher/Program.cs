@@ -205,11 +205,14 @@ internal static class Program
         var headset = HeadsetResolution.FromProbeLog(File.ReadLines(logFile));
         if (headset is null) return VrPlaySession.Run(folder!, renderer!, sessionXml: c => Session(folder!, c), layers: layers);
         try { headset.Save(); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
-        var scale = LauncherSettings.Load().VrRenderScale;
-        var (width, height, used) = headset.LaunchSize(scale);
-        return VrPlaySession.Run(folder!, renderer!, (width, height),
-            $"Render {width}x{height} per eye at {used}% (requested {scale}%) of {headset.Headset} {headset.Width}x{headset.Height} via {headset.Runtime}.",
-            c => Session(folder!, c), layers);
+        var choices = LauncherSettings.Load();
+        var scale = choices.VrRenderScale;
+        // VR field of view: a proportionally smaller eye, and the same crop for the bridge (-gasvrfov).
+        var render = headset.LaunchRender(scale, choices.FieldOfViewX, choices.FieldOfViewY);
+        return VrPlaySession.Run(folder!, renderer!, (render.Width, render.Height),
+            $"Render {render.Width}x{render.Height} per eye at {render.Scale}% (requested {scale}%) of {headset.Headset} {headset.Width}x{headset.Height} via {headset.Runtime}" +
+            (render.Cropped ? $", field of view {render.FovX}% wide and {render.FovY}% high (requested {choices.FieldOfViewX}% x {choices.FieldOfViewY}%)." : "."),
+            c => Session(folder!, c), layers, fieldOfView: (render.FovX, render.FovY));
     }
 
     // The session supervisor the launcher window starts for desktop Launch with Practice / Race.

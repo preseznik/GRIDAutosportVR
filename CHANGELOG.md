@@ -3,6 +3,7 @@
 ## 0.2.10
 
 - **Place the HUD in the cockpit.** Graphics → VR HUD now has **Size**, **Height** and **Sideways** next to **Distance**, which also goes closer (from 0.4 m). Made small and brought close, just in front of the dashboard or wheel, the HUD looks like part of the cockpit. In the game, press **Tab** in the cockpit and then **H** to place it live: **Up / Down** height, **Left / Right** closer and further, **Shift** with **Left / Right** sideways, **+ / −** size, **Enter** to save. One placement is used for every car, and the HUD moves as a whole. With Follow view on, the HUD follows your head as before.
+- **Field of view.** Graphics → VR rendering → **Field of view** trims the edges of your view while you drive and renders a proportionally smaller picture, for more performance: at 70% the game draws about half the pixels. Objects keep their normal size, and the trimmed edges stay black. **Crop** trims **All edges** (default) or only the **Top and bottom (helmet)**, keeping the full width like a helmet visor. It goes from 100% (the default, the headset's full view) down to 10%; 50% is marked as the suggested minimum. Menus, loading screens and videos keep their full screen. The HUD keeps its place; if its edges fall in the trimmed area, make it smaller under Graphics → VR HUD → **Size**. **Next VR launch** shows the smaller render size, and **Recommend for this PC** takes the field of view into account.
 
 ## 0.2.9
 

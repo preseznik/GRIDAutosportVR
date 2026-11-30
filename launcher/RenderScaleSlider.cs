@@ -29,9 +29,12 @@ internal sealed class RenderScaleSlider : UserControl
         layout.Controls.Add(track, 0, 0); layout.Controls.Add(valueText, 1, 0);
         if (marker is not null)
         {
-            layout.RowStyles.Add(new(SizeType.AutoSize));
+            // The caption's row is a share of the control's height (ResponsiveLayout sizes it for the
+            // display scale), not a fixed 22 px: at 150% scaling its text was cut off at the bottom.
+            layout.RowStyles[0] = new(SizeType.Percent, 62);
+            layout.RowStyles.Add(new(SizeType.Percent, 38));
             var caption = new MarkerLabel(track, markerCaption) { Name = "RenderScaleMarker", Tag = "hint",
-                Height = 22, Dock = DockStyle.Fill, Margin = Padding.Empty };
+                Dock = DockStyle.Fill, Margin = Padding.Empty };
             layout.Controls.Add(caption, 0, 1); layout.SetColumnSpan(caption, 2);
         }
         Controls.Add(layout);

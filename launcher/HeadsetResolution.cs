@@ -2,6 +2,12 @@ using System.Text.Json;
 
 namespace GRIDAutosportVR;
 
+// The per-eye size a VR launch renders, its render scale and its field of view (percent kept).
+internal sealed record EyeRender(int Width, int Height, int Scale, int FovX, int FovY)
+{
+    internal bool Cropped => FovX < 100 || FovY < 100;
+}
+
 // The connected headset's OpenXR recommended per-eye size, read from the 32-bit probe's log
 // (runtime=, headset=, eye0=WxH). VR render scale is relative to it: 100% renders each eye at
 // the recommended size; the bridge reports the scaled size to the game (-gasvreyesize=WxH).
@@ -32,11 +38,31 @@ internal sealed record HeadsetResolution(string Runtime, string Headset, int Wid
         return (width, height, used);
     }
 
-    internal string Summary(int scale)
+    // The smallest cropped eye, GRID2VR's renderer minimum: below it the menus and loading screens,
+    // which the seated screen shows from the eye image, are no longer readable.
+    internal const int MinimumCropWidth = 320, MinimumCropHeight = 180;
+
+    // The eye a launch renders: the chosen scale (LaunchSize), then the VR field of view crop
+    // (FieldOfView, percent of width and height), raised where the cropped eye would fall below
+    // the minimum. The bridge gets the same percentages (-gasvrfov), so pixels stay square.
+    internal EyeRender LaunchRender(int scale, int fovX = 100, int fovY = 100)
     {
         var (width, height, used) = LaunchSize(scale);
-        return $"{Headset} · {Runtime}\nOutput: {Width} × {Height} per eye (100% baseline).\nRender: {width} × {height} per eye at {used}%." +
-            (used < scale ? $"\n{scale}% exceeds the game's texture limit at this resolution; {used}% will be used." : "");
+        static int Keep(int percent, int size, int minimum) =>
+            Math.Clamp(Math.Max(percent, (int)Math.Ceiling(minimum * 100.0 / size)), FieldOfView.Minimum, 100);
+        var x = Keep(fovX, width, MinimumCropWidth);
+        var y = Keep(fovY, height, MinimumCropHeight);
+        return new(Scaled(width, x), Scaled(height, y), used, x, y);
+    }
+
+    internal string Summary(int scale, int fovX = 100, int fovY = 100)
+    {
+        var render = LaunchRender(scale, fovX, fovY);
+        return $"{Headset} · {Runtime}\nOutput: {Width} × {Height} per eye (100% baseline).\nRender: {render.Width} × {render.Height} per eye at {render.Scale}%" +
+            (render.Cropped ? $", field of view {render.FovX}% wide and {render.FovY}% high." : ".") +
+            (render.Scale < scale ? $"\n{scale}% exceeds the game's texture limit at this resolution; {render.Scale}% will be used." : "") +
+            (render.FovX > fovX || render.FovY > fovY
+                ? $"\nThat field of view would render less than {MinimumCropWidth} × {MinimumCropHeight} per eye at this render scale; {render.FovX}% wide and {render.FovY}% high will be used." : "");
     }
 
     internal static HeadsetResolution? FromProbeLog(IEnumerable<string> lines)

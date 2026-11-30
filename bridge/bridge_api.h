@@ -86,6 +86,9 @@ bool AutosportKeepActive();
 bool AutosportRecenterShortcut(unsigned& key, unsigned& modifiers);
 bool AutosportKeepHorizonLevel();
 bool AutosportEyeSizeRequest(unsigned& width, unsigned& height);
+// VR field of view (-gasvrfov=X,Y, the launcher's Graphics -> VR rendering -> Field of view): each
+// stereo eye keeps x of its width and y of its height (0.1-1, in tangent space). false: the full view.
+bool AutosportFieldOfView(float& x, float& y);
 bool AutosportUiComparison();
 bool AutosportCompareSlate();
 const char* AutosportTransitionSample();

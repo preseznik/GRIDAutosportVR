@@ -189,6 +189,16 @@ internal static class SelfTests
         Check(LauncherSettings.Load(file).VrRenderScale == 175);
         File.WriteAllText(file, "{\"vrRenderScale\": 40}");
         Check(Throws<JsonException>(() => LauncherSettings.Load(file)));
+        LauncherSettings.Save(new Choices(VrFieldOfView: 65, VrFieldOfViewCrop: FieldOfView.Vertical), file);
+        Check(LauncherSettings.Load(file) is { VrFieldOfView: 65, VrFieldOfViewCrop: FieldOfView.Vertical });
+        foreach (var bad in new[] { "{\"vrFieldOfView\": 9}", "{\"vrFieldOfView\": 101}", "{\"vrFieldOfViewCrop\": \"sides\"}" })
+        {
+            File.WriteAllText(file, bad);
+            Check(Throws<JsonException>(() => LauncherSettings.Load(file)), bad);
+        }
+        File.WriteAllText(file, "{}");
+        Check(LauncherSettings.Load(file) is { VrFieldOfView: 100, VrFieldOfViewCrop: FieldOfView.All });
+        Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(VrFieldOfView: 5), file)));
         LauncherSettings.Save(new Choices(true, false), file);
         Check(LauncherSettings.Load(file) == new Choices(true, false));
         File.WriteAllText(file, "{\"hudFollowView\": true, \"other\": 7}");
@@ -334,6 +344,20 @@ internal static class SelfTests
         // One D3D11 texture holds both eyes: 8192 per eye; 3264 x 2.51 = 8192 is the limit here.
         Check(quest.MaximumRenderScale == 251 && quest.LaunchSize(300) == (7710, 8192, 251));
         Check(quest.Summary(100).Contains("Render: 3072 × 3264 per eye at 100%") && quest.Summary(300).Contains("251% will be used"));
+        // VR field of view: a proportionally smaller eye; the crop is raised where the eye would fall below 320 x 180.
+        Check(quest.LaunchRender(100) == new EyeRender(3072, 3264, 100, 100, 100) && !quest.LaunchRender(100).Cropped);
+        Check(quest.LaunchRender(100, 70, 70) == new EyeRender(2150, 2284, 100, 70, 70) && quest.LaunchRender(100, 100, 50) == new EyeRender(3072, 1632, 100, 100, 50));
+        Check(quest.LaunchRender(300, 50, 50) == new EyeRender(3855, 4096, 251, 50, 50));
+        Check(quest.LaunchRender(50, 10, 10) == new EyeRender(322, 195, 50, 21, 12));
+        Check(quest.Summary(100, 70, 70).Contains("Render: 2150 × 2284 per eye at 100%, field of view 70% wide and 70% high.") && !quest.Summary(100, 70, 70).Contains("will be used"));
+        Check(quest.Summary(50, 10, 10).Contains("less than 320 × 180 per eye at this render scale; 21% wide and 12% high will be used"), quest.Summary(50, 10, 10));
+        Check(new Choices(VrFieldOfView: 60) is { FieldOfViewX: 60, FieldOfViewY: 60 } &&
+              new Choices(VrFieldOfView: 60, VrFieldOfViewCrop: FieldOfView.Vertical) is { FieldOfViewX: 100, FieldOfViewY: 60 });
+        var cropped = VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(), (2150, 2284), fieldOfView: (70, 70));
+        Check(cropped.SkipWhile(a => a != "-gasvreyesize=2150x2284").Skip(1).First() == "-gasvrfov=70,70", string.Join(' ', cropped));
+        Check(!VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(), null, fieldOfView: (70, 70)).Any(a => a.StartsWith("-gasvrfov")));
+        Check(!VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(), (3072, 3264), fieldOfView: (100, 100)).Any(a => a.StartsWith("-gasvrfov")));
+        Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(), (3072, 1632), fieldOfView: (100, 50)).Contains("-gasvrfov=100,50"));
         quest.Save();
         Check(HeadsetResolution.Load() == quest);
         File.WriteAllText(HeadsetResolution.StorePath, "{}");
@@ -741,6 +765,18 @@ internal static class SelfTests
             Check(Find<Button>(form, "SaveSettings").Enabled && Find<Label>(form, "VrResolutionSummary").Text.Contains("4608 × 4896 per eye at 150%"));
             Find<Button>(form, "SaveSettings").PerformClick();
             Check(LauncherSettings.Load().VrRenderScale == 150);
+            // Field of view and Crop: the summary shows the cropped eye; both are saved.
+            Find<RenderScaleSlider>(form, "VrFieldOfView").Value = 50;
+            Check(Find<Button>(form, "SaveSettings").Enabled && Find<Label>(form, "VrResolutionSummary").Text.Contains("2304 × 2448 per eye at 150%, field of view 50% wide and 50% high"),
+                  Find<Label>(form, "VrResolutionSummary").Text);
+            var crop = Find<ComboBox>(form, "VrFieldOfViewCrop");
+            crop.SelectedIndex = 1;
+            Check(Find<Label>(form, "VrResolutionSummary").Text.Contains("4608 × 2448 per eye at 150%, field of view 100% wide and 50% high"));
+            Find<Button>(form, "SaveSettings").PerformClick();
+            Check(LauncherSettings.Load() is { VrFieldOfView: 50, VrFieldOfViewCrop: FieldOfView.Vertical } && !Find<Button>(form, "SaveSettings").Enabled);
+            Find<RenderScaleSlider>(form, "VrFieldOfView").Value = 100; crop.SelectedIndex = 0;
+            Find<Button>(form, "SaveSettings").PerformClick();
+            Check(LauncherSettings.Load() is { VrFieldOfView: 100, VrFieldOfViewCrop: FieldOfView.All });
             // VR HUD: Show HUD off disables the parts; parts and distance are saved.
             Check(Find<FlowLayoutPanel>(form, "HudParts").Enabled && Find<DistanceSlider>(form, "HudDistance").Value == 1m);
             Find<CheckBox>(form, "HudShow").Checked = false;
@@ -846,6 +882,25 @@ internal static class SelfTests
                     }
                 }
             }
+            // Graphics → VR rendering scrolled into view, with a cropped field of view.
+            LauncherAppearance.Modern = true; LauncherAppearance.Apply(form);
+            form.ClientSize = new Size(LauncherAppearance.Px(form, 900), LauncherAppearance.Px(form, 720));
+            form.Tabs.SelectedTab = form.Tabs.TabPages.Cast<TabPage>().Single(p => p.Text == "Graphics");
+            var fieldOfView = Find<RenderScaleSlider>(form, "VrFieldOfView");
+            var fieldOfViewBefore = fieldOfView.Value;
+            fieldOfView.Value = 70;
+            form.PerformLayout(); Application.DoEvents();
+            Control? scroller = fieldOfView.Parent;
+            while (scroller is not null && !(scroller is ScrollableControl { AutoScroll: true })) scroller = scroller.Parent;
+            (scroller as ScrollableControl)?.ScrollControlIntoView(Find<Label>(form, "VrResolutionSummary"));
+            (scroller as ScrollableControl)?.ScrollControlIntoView(Find<ComboBox>(form, "VrFieldOfViewCrop"));
+            Application.DoEvents();
+            using (var rendering = new Bitmap(form.Width, form.Height))
+            {
+                form.DrawToBitmap(rendering, new Rectangle(Point.Empty, form.Size));
+                rendering.Save(Path.Combine(output, "launcher-graphics-vr-rendering-modern-900.png"));
+            }
+            fieldOfView.Value = fieldOfViewBefore;
             // Controls → Driving and the bindings window with the Xbox preset.
             LauncherAppearance.Modern = true; LauncherAppearance.Apply(form);
             form.ClientSize = new Size(LauncherAppearance.Px(form, 900), LauncherAppearance.Px(form, 720));

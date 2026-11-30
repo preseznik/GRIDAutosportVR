@@ -49,7 +49,9 @@ internal static class GraphicsRecommendation
     {
         var maximum = Math.Clamp(headset?.MaximumRenderScale ?? 100, RenderScaleSlider.MinimumScale, 100);
         int Clamp(int scale) => Math.Clamp(scale, RenderScaleSlider.MinimumScale, maximum);
-        var sameHeadset = headset is null || last is null || last.EyeWidth == 0 || headset.EyeSize(last.Scale) == (last.EyeWidth, last.EyeHeight);
+        // The last session's eye: its scale and field of view on this headset (a cropped view renders a smaller eye).
+        var sameHeadset = headset is null || last is null || last.EyeWidth == 0 ||
+            headset.LaunchRender(last.Scale, last.FovX, last.FovY) is var eye && (eye.Width, eye.Height) == (last.EyeWidth, last.EyeHeight);
         var measured = last is { Usable: true } && sameHeadset;
         if (measured && last!.SameSettings(current))
         {
@@ -73,7 +75,9 @@ internal static class GraphicsRecommendation
             return new(GraphicsCatalog.Balanced, Clamp(80), (name is null ? "No graphics card was detected" : $"{name} has no estimate yet") + ", so this starts at VR Balanced and 80%." + basis + follow);
         if (headset is null)
             return new(GraphicsCatalog.Balanced, Clamp(80), $"Headset resolution unknown, so this starts at 80% for {name}. Connect the headset and select Refresh headset for a better estimate." + basis + follow);
-        var estimate = RoundFive(100 * Math.Sqrt(BudgetPixels * index.Value / ((double)headset.Width * headset.Height)));
+        // A cropped field of view renders only that share of each eye's pixels.
+        var kept = current.FieldOfViewX * current.FieldOfViewY / 10000.0;
+        var estimate = RoundFive(100 * Math.Sqrt(BudgetPixels * index.Value / ((double)headset.Width * headset.Height * kept)));
         if (estimate < 60)
             return new(GraphicsCatalog.Potato, GraphicsCatalog.PotatoScale, $"{name} at {headset.Width} × {headset.Height} per eye is below the VR Balanced range, so this picks Potato, the lightest preset." + basis + follow);
         return new(GraphicsCatalog.Balanced, Clamp(estimate), $"Estimated for {name} at {headset.Width} × {headset.Height} per eye." + basis + follow);

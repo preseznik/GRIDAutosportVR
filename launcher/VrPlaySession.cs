@@ -171,11 +171,13 @@ internal static partial class VrPlaySession
     // A Normal launch with driving bindings passes its bound devices (NormalClaim) too: the save
     // profile's controls replace the session preset after Press Start, so the bridge binds it again
     // after each loading screen and keeps the profile's own controls in its saves.
+    // fieldOfView: the percent of each eye's width and height kept (-gasvrfov), only with an eye size.
     internal static string[] SteamArguments(string id, Choices choices, (int Width, int Height)? eyeSize, bool session = false,
-        IReadOnlyList<string>? claim = null, string? cockpitPack = null) =>
+        IReadOnlyList<string>? claim = null, string? cockpitPack = null, (int X, int Y)? fieldOfView = null) =>
         ["-applaunch", Installation.AppId, "-gasvrplay=" + id, "-gasvrmode=openxr", "-gasvrhudfollow=" + (choices.HudFollowView ? "1" : "0"),
          "-gasvrrecenterkey=" + choices.RecenterKey, "-gasvrrecentermods=" + choices.RecenterModifiers, "-gasvrkeephorizon=" + (choices.KeepHorizonLevel ? "1" : "0"),
          .. eyeSize is { } eye ? new[] { $"-gasvreyesize={eye.Width}x{eye.Height}" } : [],
+         .. eyeSize is not null && fieldOfView is { } fov && FieldOfView.Argument(fov.X, fov.Y) is { } crop ? new[] { crop } : [],
          .. choices.VrCockpit ? new[] { "-gasvrcockpit=1" } : [],
          "-gasvrhudparts=" + choices.HudParts, "-gasvrhuddistance=" + (int)(choices.HudDistance * 100m),
          "-gasvrhudsize=" + choices.HudSize, "-gasvrhudoffset=" + choices.HudRight + "," + choices.HudUp,
@@ -280,8 +282,9 @@ internal static partial class VrPlaySession
     // sessionXml builds the Practice / Race session file from the saved choices (null for Normal).
     // layers: OpenXR add-on layers the VR renderer disables for this session (VrApiLayers.cs).
     // desktop: a desktop Practice / Race session (DesktopArguments), without the headset.
+    // fieldOfView: the VR field of view this launch renders (HeadsetResolution.LaunchRender), with eyeSize.
     public static int Run(string gameFolder, string bridgePath, (int Width, int Height)? eyeSize = null, string? renderNote = null, Func<Choices, byte[]?>? sessionXml = null,
-        IReadOnlyList<VrLayerBypass>? layers = null, bool desktop = false)
+        IReadOnlyList<VrLayerBypass>? layers = null, bool desktop = false, (int X, int Y)? fieldOfView = null)
     {
         var folder = CheckedFolder(gameFolder);
         var build = Installation.Build(folder) ?? throw new IOException("This version of GRID Autosport is unsupported. Verify the game files in Steam.");
@@ -336,7 +339,7 @@ internal static partial class VrPlaySession
                 var start = build.ThroughSteam
                     ? new ProcessStartInfo(client!) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(client) }
                     : new ProcessStartInfo(Path.Combine(folder, build.Executable)) { UseShellExecute = false, WorkingDirectory = folder };
-                var arguments = desktop ? DesktopArguments(id, choices, claim, session is not null) : SteamArguments(id, choices, eyeSize, session is not null, claim, cockpitPack);
+                var arguments = desktop ? DesktopArguments(id, choices, claim, session is not null) : SteamArguments(id, choices, eyeSize, session is not null, claim, cockpitPack, fieldOfView);
                 foreach (var arg in build.Arguments.Concat(arguments.Skip(build.ThroughSteam ? 0 : 2)))
                     start.ArgumentList.Add(arg);
                 if (cockpitNote is not null) Record(id, cockpitNote);
@@ -357,7 +360,7 @@ internal static partial class VrPlaySession
                 if (desktop) return exitCode;
                 try
                 {
-                    if (VrPerformance.Capture(SessionFolder(id), choices, eyeSize) is { } performance)
+                    if (VrPerformance.Capture(SessionFolder(id), choices, eyeSize, fieldOfView) is { } performance)
                         Record(id, "Frame rate while driving: " + performance.Describe());
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
