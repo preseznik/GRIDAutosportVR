@@ -61,6 +61,12 @@ bool AutosportSetHudPlacement(const HudPlacement& placement);
 enum PanelAction { PanelOpen, PanelUp, PanelDown, PanelBack, PanelForward, PanelLeft, PanelRight, PanelSmaller,
                    PanelLarger, PanelPage, PanelSave, PanelCancel, PanelReset, PanelActionCount };
 constexpr int PanelKeyCount = 10;
+// The race paused while the seat panel is open (race_pause.cpp): the panel opening or closing (seat.cpp),
+// taken at BeginFrame on the game's thread; the game's services table, recorded as StateLoading exits.
+void AutosportConfigureRacePause(const BYTE* image);
+void AutosportPanelPause(bool open);
+void AutosportTakePanelPause();
+void AutosportRecordGameServices(const void* state);
 // Each frame (xr_bridge): the controllers' and the wheel's panel actions.
 void AutosportSeatPoll();
 // While the panel is open (and until its controller buttons are released) the game sees no controller.
@@ -94,6 +100,11 @@ void AutosportConfigureShadowProbe(const BYTE* image);
 // The native frame serial and the head orientation (x, y, z, w) given to the game (native_ovr.cpp).
 uint64_t AutosportNativeFrame();
 void AutosportHeadOrientation(float (&q)[4]);
+// The view the game renders in this headset frame, relative to its camera (x right, y up, -z forward;
+// metres, the seat offset included): the eyes' averaged orientation and position, and the tangents
+// up, down, left and right of the field of view both eyes cover about it, from this native frame or the
+// one before (the game fits its shadows before BeginFrame). false without recent headset views.
+bool AutosportHeadView(float (&q)[4], float (&position)[3], float (&tangents)[4]);
 float AutosportScreenDistance();
 bool AutosportKeepActive();
 bool AutosportRecenterShortcut(unsigned& key, unsigned& modifiers);

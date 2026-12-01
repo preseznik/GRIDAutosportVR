@@ -205,6 +205,7 @@ void claim(const BYTE* state) {
 
 void __fastcall loadingExited(void* dispatcher, void*, const void* event) {
     AutosportLoadingExited(dispatcher, nullptr, event);
+    AutosportRecordGameServices(exitingState);
     if (!requested || (done && !everyLoad) || !exitingState) return;
     done = true;
     __try { claim(static_cast<const BYTE*>(exitingState)); }

@@ -3,9 +3,9 @@
 // most world-surface samplers anisotropic at only 4x (hardware_settings_config.xml
 // <anisotropic min="4" max="16" />), and one with a -1 mip LOD bias, so building walls and the
 // road, seen at steep angles, crawl and shimmer as the view moves. -gasvrtexturefilter=1 raises
-// every mip-filtered sampler to 16x anisotropic and clears a negative bias; -gasvrtexturefilter=2
-// also adds +0.5 mip LOD bias (slightly softer, steadier distant textures). Comparison (shadow),
-// minimum / maximum and point samplers are left alone. With diagnostic logging
+// every surface material's sampler (surfaceSampler) to 16x anisotropic and clears a negative bias;
+// -gasvrtexturefilter=2 also adds +0.5 mip LOD bias (slightly softer, steadier distant textures).
+// The engine's own samplers (full-screen passes, lookup tables, shadows) are left alone. With diagnostic logging
 // (-gasvrdiagnostics=1) each distinct sampler the game creates is logged once.
 #include "bridge_api.h"
 #include <windows.h>
@@ -23,12 +23,18 @@ float extraBias; // -gasvrtexturefilter=2: also +0.5 mip LOD bias (softer, stead
 std::mutex seenLock;
 std::vector<D3D11_SAMPLER_DESC> seen;
 
-// Mip-filtered texture sampling the game uses for surfaces: linear mips, not comparison or
-// minimum / maximum reduction (D3D11 filter bits 0x80 and above).
+// The samplers the game makes for its surface materials: trilinear or anisotropic, over a texture's
+// mips (MaxLOD the material's mip count, above 0 and finite). Not its engine samplers, made at
+// startup with MaxLOD 0 or unlimited for full-screen passes and lookup tables, one of them point
+// sampled (MIN_MAG_POINT_MIP_LINEAR, MaxLOD 0). Raised to 16x anisotropic as well (0.2.1 to 0.2.9),
+// they changed the game's colour grading: bright yellow turned green and brake lights darkened, on
+// yellow cars, road lines and banners and on sunlit yellow seats (xr-sim, Washington, VW Golf,
+// 1 Dec 2026; with surface samplers only the colours are the game's). Comparison and minimum /
+// maximum reduction (filter 0x80 and above) are never surfaces.
 bool surfaceSampler(const D3D11_SAMPLER_DESC& desc) {
     const unsigned filter = unsigned(desc.Filter);
-    if (filter >= 0x80) return false;
-    return filter == D3D11_FILTER_ANISOTROPIC || (filter & 0x1) != 0; // MIP_LINEAR bit
+    if (filter != D3D11_FILTER_MIN_MAG_MIP_LINEAR && filter != D3D11_FILTER_ANISOTROPIC) return false;
+    return desc.MaxLOD > 0 && desc.MaxLOD < D3D11_FLOAT32_MAX;
 }
 
 HRESULT STDMETHODCALLTYPE createSampler(ID3D11Device* device, const D3D11_SAMPLER_DESC* desc, ID3D11SamplerState** state) {

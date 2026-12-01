@@ -73,6 +73,7 @@ Pose poses[2]{};
 uint64_t frame = 0;
 unsigned requestedEyes = 0;
 bool frameOpen = false, recenter = true;
+uint64_t viewsFrame = 0; // The native frame whose headset views (poses, field of view) were last applied.
 Rotation originYaw{0, 0, 0, 1}; // Seat reference: heading only, or the whole head pose without Keep horizon level.
 std::atomic<bool> recenterKeyPending{}, flatKeyPending{};
 Vec originPosition{};
@@ -438,6 +439,7 @@ void __cdecl destroyHmd(Hmd* target) {
     AutosportCloseBridge();
     config = {};
     descriptors = nullptr;
+    viewsFrame = 0;
     previousBegin = 0;
 }
 void __cdecl shutdownLegacySdk() {}
@@ -566,6 +568,7 @@ Timing* __cdecl beginFrame(Timing* timing, Hmd* target, unsigned) {
     ++hmdBegins;
     ++frame; // GRID passes frameIndex=0 on every call. This serial identifies one native begin/end pair.
     takeFlatScreenToggle();
+    AutosportTakePanelPause();
     AutosportSampleVehicleCamera(); // Fixes this frame's presentation (stereo or seated screen).
     AutosportBeginLoadingOverlayFrame(frame, !AutosportFlatScreen());
     BridgeView views[2]{};
@@ -583,6 +586,7 @@ Timing* __cdecl beginFrame(Timing* timing, Hmd* target, unsigned) {
             AutosportLog("Recentered by the controller / wheel button at frame=%llu keepHorizonLevel=%d", frame, AutosportKeepHorizonLevel());
         }
         applyViews(views, AutosportFlatScreen());
+        viewsFrame = frame;
         if (frame == 1) AutosportLog("Native BeginFrame: %s", AutosportBridgeStatus());
     }
     else if (frame == 1 || frame % 300 == 0) AutosportLog("begin frame %llu: %s", frame, AutosportBridgeStatus());
@@ -1037,6 +1041,7 @@ bool AutosportInstallNativeOvr(bool desktop) noexcept {
     }
     stockEyeDesc = reinterpret_cast<NativeEyeDesc>(base + build->eyeDesc);
     AutosportConfigureShadowProbe(base);
+    AutosportConfigureRacePause(base);
     stockOrtho = reinterpret_cast<NativeOrtho>(base + build->hudOrtho);
     stockCameraUpdate = reinterpret_cast<NativeCameraUpdate>(base + build->cameraUpdate);
     AutosportBindLoadingOverlay(base);
@@ -1077,4 +1082,39 @@ uint64_t AutosportNativeFrame() { return frame; }
 void AutosportHeadOrientation(float (&q)[4]) {
     const auto& r = poses[0].q;
     q[0] = r.x; q[1] = r.y; q[2] = r.z; q[3] = r.w;
+}
+bool AutosportHeadView(float (&q)[4], float (&position)[3], float (&tangents)[4]) {
+    // The game fits its shadows while it updates, before the frame's BeginFrame: this frame's views
+    // if they are applied already, else the previous frame's.
+    if (!descriptors || !viewsFrame || frame - viewsFrame > 1) return false;
+    // Both eyes' orientations averaged (they differ only on canted displays), as the recenter does.
+    const Rotation& a = poses[0].q; const Rotation& b = poses[1].q;
+    const float sign = a.x*b.x + a.y*b.y + a.z*b.z + a.w*b.w < 0 ? -1.f : 1.f;
+    Rotation mid{a.x + sign*b.x, a.y + sign*b.y, a.z + sign*b.z, a.w + sign*b.w};
+    const float length = std::sqrt(mid.x*mid.x + mid.y*mid.y + mid.z*mid.z + mid.w*mid.w);
+    if (!(length > 1e-6f)) return false;
+    mid = {mid.x/length, mid.y/length, mid.z/length, mid.w/length};
+    // Every corner of each eye's frustum, seen from the averaged orientation: the field of view
+    // both eyes cover, as tangents up, down, left and right of its axis.
+    float up = 0, down = 0, left = 0, right = 0;
+    for (int eye = 0; eye != 2; ++eye) {
+        const Fov& fov = descriptors[eye].fov;
+        const Rotation relative = multiply(conjugate(mid), poses[eye].q);
+        for (float x : {-fov.left, fov.right})
+            for (float y : {-fov.down, fov.up}) {
+                const Vec corner = rotate(relative, {x, y, -1});
+                if (!(corner.z < -1e-3f)) return false;
+                const float tx = corner.x / -corner.z, ty = corner.y / -corner.z;
+                right = (std::max)(right, tx); left = (std::max)(left, -tx);
+                up = (std::max)(up, ty); down = (std::max)(down, -ty);
+            }
+    }
+    if (!(up + down > 0 && left + right > 0)) return false;
+    Vec at = poses[0].position;
+    float seat[3];
+    if (AutosportSeatOffset(seat)) { at.x += seat[0]; at.y += seat[1]; at.z -= seat[2]; }
+    q[0] = mid.x; q[1] = mid.y; q[2] = mid.z; q[3] = mid.w;
+    position[0] = at.x; position[1] = at.y; position[2] = at.z;
+    tangents[0] = up; tangents[1] = down; tangents[2] = left; tangents[3] = right;
+    return true;
 }

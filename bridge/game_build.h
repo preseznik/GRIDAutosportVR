@@ -52,6 +52,12 @@ struct GameBuild {
     // race's vehicle list lookup (__thiscall(list, index)); the car setup (__thiscall(race, human,
     // vehicle) ret 8) and the AI level and damage setups (__thiscall(race)) the human path runs.
     UINT humanStart, humanStartCalls[4], vehicleAt, carSetup, aiLevelSetup, damageSetup;
+    // The race paused while the seat panel is open (race_pause.cpp), as the game's own pause request
+    // does it (Steam RVA 247E10): the "game broadcaster" name, its lookup (__thiscall(handle, name)
+    // ret 4), the broadcaster's send (__thiscall(broadcaster, message) ret 4), BroadcastMessage_Pause's
+    // vtable (+4 0, +8 1 pause or 2 unpause), and the online check (__thiscall(service), al) with its
+    // service's index variable.
+    UINT broadcasterName, broadcasterLookup, broadcastSend, pauseMessage, onlineCheck, onlineService;
 };
 
 // The running game's build, or nullptr when it is not a supported one.

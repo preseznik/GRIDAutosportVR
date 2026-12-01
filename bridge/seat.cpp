@@ -165,6 +165,7 @@ bool act(int action, bool repeat) {
         if (action != PanelOpen || repeat || !car[0] || !AutosportCockpitView()) return false;
         open = true; before = live; hudBefore = AutosportHudPlacement(); hudPage = false; ++version;
         AutosportLog("Seat panel opened for %s", car);
+        AutosportPanelPause(true);
         return true;
     }
     switch (action) {
@@ -218,6 +219,7 @@ bool act(int action, bool repeat) {
             }
         }
     }
+    if (!open) AutosportPanelPause(false);
     if (!open && held) swallowPad = true; // Controller buttons held at closing stay away from the game.
     ++version;
     return true;
@@ -366,6 +368,7 @@ void AutosportSeatConfigure(const wchar_t* sessionFolder) {
 // The race start's head-cam car (an empty ID when the car has none).
 void AutosportSeatCar(const char* id) {
     std::lock_guard<std::mutex> guard(lock);
+    if (open) AutosportPanelPause(false);
     if (!validCar(id)) { car[0] = 0; live = {}; open = false; ++version; return; }
     if (std::strcmp(car, id)) AutosportLog("Seat car %s", id);
     strcpy_s(car, id);
