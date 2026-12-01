@@ -30,6 +30,12 @@ internal static class SessionInputMaps
         var maps = PresetFiles(pathsText).Select(file => (File: file, Document: TryLoad(Path.Combine(gameFolder, file))))
             .Where(map => map.Document is not null).Select(map => (map.File, Document: map.Document!)).ToList();
         var unknown = new List<IGrouping<string, DrivingBinding>>();
+        // The game's two-device presets (a wheel base and its shifter or pedals: tm_t300rs.xml and
+        // tm_t500rs.xml with the TH8A shifter, ftec_clubsport.xml with the ClubSport pedals) are one
+        // file for both devices. With both bound, each family is applied to the same copy, its entries
+        // restricted to its own device (Apply), so the file carries both; a single-device preset only
+        // ever has one family, and its file is written as before.
+        var rewritten = new List<(string File, XDocument Document)>();
         foreach (var family in Effective(controls.Bindings).GroupBy(Family, StringComparer.OrdinalIgnoreCase))
         {
             var targets = maps.Where(map => DeviceTypes(map.Document.Root!).Contains(family.Key, StringComparer.OrdinalIgnoreCase)).ToList();
@@ -41,11 +47,12 @@ internal static class SessionInputMaps
             }
             foreach (var target in targets)
             {
-                var document = new XDocument(target.Document);
-                Apply(document, family);
-                changes.Add(new(target.File, Bytes(document)));
+                var index = rewritten.FindIndex(r => string.Equals(r.File, target.File, StringComparison.OrdinalIgnoreCase));
+                if (index < 0) rewritten.Add((target.File, new XDocument(target.Document)));
+                Apply(rewritten[index < 0 ? rewritten.Count - 1 : index].Document, family);
             }
         }
+        changes.AddRange(rewritten.Select(r => new Change(r.File, Bytes(r.Document))));
         // A DirectInput device the game ships no preset for gets one made from dinput_default.xml,
         // written over the preset of an old wheel the game ships (HostPresets), which keeps its file
         // and map name and takes the device's product GUID. A preset added to input/paths.xml under
@@ -77,7 +84,7 @@ internal static class SessionInputMaps
                 changes.Add(new(hosts[i].File, Bytes(document)));
             }
         }
-        // One file per path: a preset matched by two families (it cannot be today) would be ambiguous.
+        // One file per path. A host preset never lists a bound device, so this only guards the code above.
         if (changes.GroupBy(c => c.RelativePath, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1))
             throw new IOException("Two bound devices map to the same game input preset. Bind one of them only.");
         return changes;

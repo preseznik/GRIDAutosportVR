@@ -192,6 +192,31 @@ internal static class DrivingControlsTests
               Axes(added, "Menu Down") is [var menuDown] && (string?)menuDown.Attribute("id") == "di_dpad_0_down", "unknown wheel: menu actions lose their axes, the D-pad stays");
         check(!added.Elements("Action").Where(a => SessionInputMaps.LookAction((string)a.Attribute("id")!)).SelectMany(a => a.Elements("Axis"))
                   .Any(a => (string?)a.Attribute("id") == "di_z_axis_rotation"), "no look action left on the brake axis");
+        // Both devices of a two-device preset bound (a T300 RS and the TH8A shifter, which the game's
+        // tm_t300rs.xml lists as device_type_1): one file carries both, each device's entries
+        // restricted to it, the same whichever is bound first (actions this test map lacks are appended
+        // in binding order, so the maps are compared per action). Both use di_button_1 for different actions.
+        static DrivingBinding Shifter(string action, string input) => new() { Action = action, Device = "T500 RS Gear Shift",
+            DeviceId = "{66066066-2222-3333-4444-555555555555}", DeviceType = pedals, Input = input, Calibration = "uniDirPos" };
+        DrivingBinding[] pair = [Direct("Steer Left", Known, "di_x_axis", "biDirLower"), Direct("Gear Up", Known, "di_button_1"),
+            Shifter("Gear 1", "di_button_0"), Shifter("Gear 2", "di_button_1"), Shifter("Gear Reverse", "di_button_7")];
+        controls.Bindings = [.. pair];
+        var paired = SessionInputMaps.Plan(game, controls);
+        controls.Bindings = [.. Enumerable.Reverse(pair)];
+        var reversed = SessionInputMaps.Plan(game, controls);
+        static string PerAction(byte[] content) => string.Join("\n", XDocument.Parse(Encoding.UTF8.GetString(content)).Root!.Elements("Action")
+            .OrderBy(a => (string?)a.Attribute("id"), StringComparer.Ordinal)
+            .Select(a => a.Attribute("id") + ": " + string.Join(" ", a.Elements("Axis").Select(x => x.ToString(SaveOptions.DisableFormatting)).Order(StringComparer.Ordinal))));
+        check(paired.Select(c => c.RelativePath).SequenceEqual(["input/tm_t300rs.xml"]) && reversed.Count == 1 && PerAction(reversed[0].Content) == PerAction(paired[0].Content),
+              "a wheel and its shifter in one two-device preset: one file, the same in either binding order");
+        var shared = XDocument.Parse(Encoding.UTF8.GetString(paired[0].Content)).Root!;
+        static bool Entry(XElement axis, string input, string device) => (string?)axis.Attribute("id") == input && (string?)axis.Attribute("restricted_device") == device;
+        check(Axes(shared, "Gear Up") is [var paddle] && Entry(paddle, "di_button_1", Known) && Axes(shared, "Gear 2") is [var second] && Entry(second, "di_button_1", pedals) &&
+              Axes(shared, "Steer Left") is [var wheelAxis] && Entry(wheelAxis, "di_x_axis", Known) && Axes(shared, "Gear Reverse") is [var reverse] && Entry(reverse, "di_button_7", pedals),
+              "each device keeps its own bindings, a button number shared by both included");
+        check(Axes(shared, "Accelerate") is [var keptWheel, var keptOther] && Entry(keptWheel, "di_y_axis", Known) && Entry(keptOther, "di_x_axis_rotation", pedals) &&
+              Axes(shared, "Look Up") is [var look] && (string?)look.Attribute("id") == "di_button_3",
+              "unbound actions keep the stock entries; look axes go for both devices, the look button stays");
         // Two devices without a preset (a wheel base and separate pedals): one host file each.
         const string loosePedals = "{1839ABCD-0000-0000-0000-504944564944}";
         controls.Bindings = [Direct("Steer Left", Wheel, "di_x_axis", "biDirLower"), Direct("Accelerate", loosePedals, "di_y_axis", "uniDirNeg")];
