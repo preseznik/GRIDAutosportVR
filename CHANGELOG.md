@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.12
+
+- **Wheel with its own shifter or pedals.** A Thrustmaster T300 RS or T500 RS with the TH8A shifter, or a Fanatec ClubSport wheel base with ClubSport pedals, can now be bound together in Driving controls. Launch VR refused them with "Two bound devices map to the same game input preset"; both now go into the game's own preset for that pair, each device with its own bindings. Other setups are unchanged.
+
 ## 0.2.11
 
 - **Flat screen.** Press **F6** while you play in VR to put the race on the flat screen in front of you, the one menus and loading screens use, for a view that looks wrong or uncomfortable in 3D; press it again to go back to VR. On the flat screen the picture stays still when you look around, like a monitor, and your seat position and cockpit light stay as they are. Change the key (or choose no key) under Controls → VR → **Keyboard shortcuts**, and add an Xbox controller or wheel button under **Controller / wheel buttons**. Nothing else changes: menus, loading screens and the pause menu work as before, and time on the flat screen is not counted in Last VR session.
