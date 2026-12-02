@@ -209,6 +209,7 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID) {
         if (!adapterReady) return FALSE;
         AutosportConfigureForceFeedback(image, GetCommandLineW());
         AutosportConfigureDifficulty(image, GetCommandLineW());
+        AutosportConfigureWheelRotation(image, GetCommandLineW());
     }
     return TRUE;
 }

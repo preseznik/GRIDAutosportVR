@@ -189,6 +189,7 @@ internal static partial class VrPlaySession
          .. choices.PerformanceDisplay ? new[] { "-gasvrperformance=1" } : [],
          .. choices.ClassicColor ? new[] { "-gasvrclassiccolor=1" } : [],
          .. CockpitLights.Argument(choices.CockpitLight) is { } cockpitLight ? new[] { cockpitLight } : [],
+         .. CockpitWheels.Arguments(choices),
          .. TextureFilters.Argument(choices.TextureFiltering) is { } filter ? new[] { filter } : [],
          .. choices.ForceFeedbackArgument is { } ffb ? new[] { ffb } : [],
          .. cockpitPack is not null ? new[] { "-gasvrcockpittextures=replace:" + cockpitPack } : [],

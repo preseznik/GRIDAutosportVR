@@ -25,7 +25,8 @@ internal sealed record Choices(bool HudFollowView = false, bool ModernInterface 
     bool DesktopVSync = true, string DesktopMsaa = GraphicsCatalog.GameSettings, string DesktopDisplay = GraphicsCatalog.GameSettings,
     int HudSize = 100, int HudRight = 0, int HudUp = 0, int VrFieldOfView = 100, string VrFieldOfViewCrop = FieldOfView.All,
     string PanelPad = GRIDAutosportVR.PanelPad.Default, string PanelWheel = "",
-    int FlatKey = FlatScreen.DefaultKey, int FlatModifiers = 0, DrivingBinding? FlatDevice = null)
+    int FlatKey = FlatScreen.DefaultKey, int FlatModifiers = 0, DrivingBinding? FlatDevice = null,
+    string CockpitWheel = CockpitWheels.Game, int WheelRotation = CockpitWheels.DefaultRotation)
 {
     // Graphics -> VR rendering -> Field of view and Crop (FieldOfView): percent of the width and height each eye keeps.
     internal int FieldOfViewX => VrFieldOfViewCrop == FieldOfView.Vertical ? 100 : VrFieldOfView;
@@ -56,6 +57,27 @@ internal static class CockpitLights
     public static readonly string[] Ids = [Off, Night, Always];
     public static readonly (string Id, string Label)[] Labels = [(Off, "Off"), (Night, "At night"), (Always, "Always")];
     public static string? Argument(string id) => id switch { Night => "-gasvrnightcockpit=1", Always => "-gasvrnightcockpit=2", _ => null };
+}
+
+// Controls -> Driving -> Cockpit steering wheel (bridge/wheel_rotation.cpp): the game turns the cockpit
+// wheel about 90 degrees each way at full lock, whatever the real wheel's rotation. Both other modes
+// pass the real wheel's rotation lock to lock (-gasvrwheelrotation). Hide driver hides the driver in
+// the cockpit view (-gasvrwheeldriver=hide) and turns the wheel as far as the real one; Follow keeps
+// the driver and turns the wheel degree for degree up to the game's full lock, where it stays.
+// Steam (AVX) build only; VR launches only.
+internal static class CockpitWheels
+{
+    public const string Game = "game", HideDriver = "hide-driver", Follow = "follow";
+    public const int MinRotation = 180, MaxRotation = 2520, DefaultRotation = 900;
+    public static readonly string[] Ids = [Game, HideDriver, Follow];
+    public static readonly (string Id, string Label)[] Labels = [(Game, "Default (game)"), (HideDriver, "Hide driver"), (Follow, "Follow")];
+    public static bool ValidRotation(int degrees) => degrees is >= MinRotation and <= MaxRotation;
+    public static string[] Arguments(Choices choices) => choices.CockpitWheel switch
+    {
+        HideDriver => ["-gasvrwheelrotation=" + choices.WheelRotation, "-gasvrwheeldriver=hide"],
+        Follow => ["-gasvrwheelrotation=" + choices.WheelRotation],
+        _ => [],
+    };
 }
 
 // Graphics -> VR rendering -> Texture filtering (bridge/texture_filtering.cpp, -gasvrtexturefilter).
@@ -294,7 +316,9 @@ internal static class LauncherSettings
             ReadText(document, "vrFieldOfViewCrop", FieldOfView.All, FieldOfView.Crops.Contains, fileName),
             ReadText(document, "panelPad", PanelPad.Default, value => PanelPad.TryParse(value, out _), fileName),
             ReadPanelWheel(document, fileName), flat.Key, flat.Modifiers,
-            ReadDeviceButton(document, "flatScreenDevice", FlatScreen.Action, fileName));
+            ReadDeviceButton(document, "flatScreenDevice", FlatScreen.Action, fileName),
+            ReadText(document, "cockpitWheel", CockpitWheels.Game, CockpitWheels.Ids.Contains, fileName),
+            ReadRange(document, "wheelRotation", CockpitWheels.DefaultRotation, CockpitWheels.MinRotation, CockpitWheels.MaxRotation, fileName));
     }
 
     // panelWheel: an array of one wheel binding (or null) per seat panel action; absent or null for none.
@@ -386,6 +410,10 @@ internal static class LauncherSettings
         if (!CockpitLights.Ids.Contains(choices.CockpitLight)) throw new ArgumentException("Unsupported cockpit light.");
         document["cockpitLight"] = choices.CockpitLight;
         document["nightCockpitLight"] = choices.CockpitLight != CockpitLights.Off; // read by 0.2.8 and earlier
+        if (!CockpitWheels.Ids.Contains(choices.CockpitWheel) || !CockpitWheels.ValidRotation(choices.WheelRotation))
+            throw new ArgumentException("Unsupported cockpit steering wheel setting.");
+        document["cockpitWheel"] = choices.CockpitWheel;
+        document["wheelRotation"] = choices.WheelRotation;
         if (!GraphicsCatalog.ValidMsaa(choices.DesktopMsaa) || !GraphicsCatalog.ValidDisplay(choices.DesktopDisplay)) throw new ArgumentException("Unsupported desktop graphics setting.");
         document["desktopVSync"] = choices.DesktopVSync;
         document["desktopMsaa"] = choices.DesktopMsaa;

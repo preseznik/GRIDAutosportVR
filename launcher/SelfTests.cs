@@ -145,6 +145,15 @@ internal static class SelfTests
         Check(LauncherSettings.Load(file).CockpitLight == CockpitLights.Always);
         Check(new Choices().CockpitLight == CockpitLights.Always && LauncherSettings.Load(Path.Combine(data, "no-such-settings.json")).CockpitLight == CockpitLights.Always);
         Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(CockpitLight: "bright"), file)));
+        // Cockpit steering wheel: saved with its rotation; the game's own wheel by default; out-of-range values refused.
+        LauncherSettings.Save(new Choices(CockpitWheel: CockpitWheels.HideDriver, WheelRotation: 1080), file);
+        Check(LauncherSettings.Load(file) is { CockpitWheel: CockpitWheels.HideDriver, WheelRotation: 1080 });
+        Check(new Choices() is { CockpitWheel: CockpitWheels.Game, WheelRotation: 900 } &&
+              LauncherSettings.Load(Path.Combine(data, "no-such-settings.json")).CockpitWheel == CockpitWheels.Game);
+        Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(CockpitWheel: "spin"), file)));
+        Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(CockpitWheel: CockpitWheels.Follow, WheelRotation: 90), file)));
+        File.WriteAllText(file, "{\"wheelRotation\": 5000}");
+        Check(Throws<JsonException>(() => LauncherSettings.Load(file)));
         LauncherSettings.Save(new Choices(), file);
         Check(!LauncherSettings.Load(file).DiagnosticLogging && !LauncherSettings.Load(file).PerformanceDisplay);
         Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(Runtime: "Oculus"), file)));
@@ -430,6 +439,12 @@ internal static class SelfTests
         Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(ClassicColor: true), null).Contains("-gasvrclassiccolor=1"));
         Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(), null).Contains("-gasvrnightcockpit=2"));
         Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(CockpitLight: CockpitLights.Night), null).Contains("-gasvrnightcockpit=1"));
+        var gameWheel = VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(WheelRotation: 1080), null);
+        Check(!gameWheel.Any(a => a.StartsWith("-gasvrwheel")));
+        var followWheel = VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(CockpitWheel: CockpitWheels.Follow, WheelRotation: 1080), null);
+        Check(followWheel.Contains("-gasvrwheelrotation=1080") && !followWheel.Any(a => a.StartsWith("-gasvrwheeldriver")));
+        var hiddenDriver = VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(CockpitWheel: CockpitWheels.HideDriver), null);
+        Check(hiddenDriver.Contains("-gasvrwheelrotation=900") && hiddenDriver.Contains("-gasvrwheeldriver=hide"));
         Check(!VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(CockpitLight: CockpitLights.Off), null).Any(a => a.StartsWith("-gasvrnightcockpit")));
         Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(CockpitLight: CockpitLights.Always), null).Contains("-gasvrnightcockpit=2"));
         // Texture filtering: 16x by default; Game passes nothing.
@@ -785,7 +800,7 @@ internal static class SelfTests
         Check(!Find<Button>(form, "EndSession").Visible); // Only while a VR session runs.
         Check(Find<SelectableStatusText>(form, "SessionStatus").Text.Contains("Steam folder"));
         var sections = form.SectionHeaders.Select(h => h.Title).ToArray();
-        Check(sections.SequenceEqual(["Session", "Before you launch", "Practice and Race", "Graphics preset", "VR rendering", "Desktop", .. CockpitTexturePack.Current is null ? Array.Empty<string>() : ["Cockpit textures"], "VR HUD", "VR screen", "Quality settings", "Keyboard shortcuts", "Controller / wheel buttons", "Recenter alignment", "Driving controls", "Force feedback", "Seat position", "Panel controls", "Paths and runtime", "Diagnostics", "Headset check", "VR compatibility", "Launcher preferences", "Career profiles", "Play", "Performance", "Controls & comfort"]));
+        Check(sections.SequenceEqual(["Session", "Before you launch", "Practice and Race", "Graphics preset", "VR rendering", "Desktop", .. CockpitTexturePack.Current is null ? Array.Empty<string>() : ["Cockpit textures"], "VR HUD", "VR screen", "Quality settings", "Keyboard shortcuts", "Controller / wheel buttons", "Recenter alignment", "Driving controls", "Force feedback", "Cockpit steering wheel", "Seat position", "Panel controls", "Paths and runtime", "Diagnostics", "Headset check", "VR compatibility", "Launcher preferences", "Career profiles", "Play", "Performance", "Controls & comfort"]));
         Check(Find<Button>(form, "RecenterKey").Text == "F10" && Find<Label>(form, "RecenterHint").Text.Contains("Press F10"));
         Check(Find<Button>(form, "FlatScreenKey").Text == "F6" && Find<Label>(form, "FlatScreenHint").Text.Contains("Press F6") &&
               Find<Label>(form, "FlatScreenDeviceHint").Text == "No controller / wheel button." && !Find<Button>(form, "ClearFlatScreenDevice").Enabled);
