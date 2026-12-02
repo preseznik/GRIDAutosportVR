@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.14
+
+- **Cockpit steering wheel in the 2014 version.** Controls → Driving → **Cockpit steering wheel** (Hide driver and Follow) now also works when you play the 2014 version of GRID Autosport, not only the Steam version.
+
 ## 0.2.13
 
 - **The cockpit steering wheel turns as far as yours.** The game turns the steering wheel in the cockpit about 90° each way at full lock, whatever your wheel's rotation: with a 900° wheel, yours turned five times as far as the one you see. Controls → Driving → **Cockpit steering wheel** can now turn it as far as your own wheel. Choose **Hide driver** or **Follow**, and set **Your wheel's rotation** to the rotation in your wheel's driver software (G HUB, Fanatec, Thrustmaster), lock to lock. Hide driver hides the driver while you are in the cockpit view and turns the wheel as far as yours. Follow keeps the driver: the wheel turns with yours, degree for degree, up to the game's full lock, and stays there as you turn further, so small corrections match your hands and the driver's arms never tangle. **Default** keeps the game's own wheel. VR launches of the Steam version.
