@@ -23,7 +23,14 @@
 // Hiding the driver: the driver's model is an InCarCharacterModelNode (vtable VA 11859E8, made at
 // VA CF7920). The bridge finds the player's in the driver object (taking the two VA CFB370 calls
 // for it, at driver +0x18, where VA CF7D20 reads it too) and shrinks it to a point while
-// AutosportCockpitView(); outside the cockpit the driver shows again. Steam AVX build only.
+// AutosportCockpitView(); outside the cockpit the driver shows again.
+//
+// VAs above are the Steam AVX build's; GameBuild holds both builds' RVAs. The 2014 build's were
+// mapped from the same structures: the part list (0, 2, 3, 25; VA 124E680) and its loop (VA 41D3F0,
+// the posed-node lookup inlined, the copy VA 58B070 called at VA 41D4EA), the clip setter (VA
+// C076A0: anim +0x210, (x + 1) * 0.5 * duration; callers VA 9715D2 with driver +0x4398, VA 713AA4)
+// and InCarCharacterModelNode's registration (factory VA 7A7EC0, constructor VA 826480, vtable VA
+// 124E530, whose first method returns the type). Every structure offset is the same.
 #include <windows.h>
 #include <algorithm>
 #include <cmath>
@@ -33,11 +40,6 @@
 #include "bridge_api.h"
 
 namespace {
-constexpr UINT setPartMatrix = 0x8F2720;              // RVAs (Steam AVX build): VA CF2720,
-constexpr UINT setPartMatrixCall = 0x91D063;          // the wheel loop's call (VA D1D063),
-constexpr UINT clipSetter = 0x8FB370;                 // VA CFB370 and its two callers,
-constexpr UINT clipSetterCalls[2] = {0x92C011, 0x92F05A};
-constexpr UINT driverNodeTable = 0xD859E8;            // InCarCharacterModelNode's vtable (VA 11859E8).
 constexpr DWORD driverAnim = 0x28, animCamera = 0x4, cameraVehicle = 0x48, animVehicle = 0x24;
 constexpr DWORD animPlayer = 0x210, playerTime = 0x28, playerDuration = 0x2C;
 constexpr DWORD animMaxAngle = 0x21C;                 // The clip's full-lock angle (radians), read from its keys at VA CFDDE0.
@@ -50,6 +52,7 @@ using SetPartMatrixFn = void (__thiscall*)(void*, int, const float*);
 using ClipSetterFn = void (__thiscall*)(void*, float);
 
 BYTE* base;
+const GameBuild* build;
 SetPartMatrixFn stockSet;
 ClipSetterFn stockClip;
 float halfRange;                                       // Radians at full lock.
@@ -158,7 +161,7 @@ void applyDriver() {
 }
 
 BYTE* findDriverNode(const BYTE* object, DWORD bytes, DWORD& at) {
-    const DWORD table = DWORD(UINT_PTR(base) + driverNodeTable);
+    const DWORD table = DWORD(UINT_PTR(base) + build->driverModelTable);
     for (DWORD offset = 0; offset < bytes; offset += 4) {
         const DWORD value = *reinterpret_cast<const DWORD*>(object + offset);
         if (value < 0x10000 || value >= 0x80000000) continue;
@@ -237,16 +240,17 @@ void AutosportConfigureWheelRotation(const BYTE* image, const wchar_t* commandLi
     if (degrees < 90 || degrees > 2520) { AutosportLog("Wheel rotation: -gasvrwheelrotation must be 90 to 2520 degrees"); return; }
     halfRange = float(degrees) * 0.5f * pi / 180.f;
     hideDriver = wcsstr(commandLine, L" -gasvrwheeldriver=hide") != nullptr;
-    const GameBuild* build = AutosportGameBuild();
+    build = AutosportGameBuild();
     base = const_cast<BYTE*>(image);
-    bool ok = build && !std::wcscmp(build->executable, L"GRIDAutosport_avx.exe") && callsTo(setPartMatrixCall, setPartMatrix);
-    for (UINT call : clipSetterCalls) ok = ok && callsTo(call, clipSetter);
+    bool ok = build && callsTo(build->wheelMatrixCall, build->wheelMatrix);
+    if (ok)
+        for (UINT call : build->wheelClipCalls) ok = ok && callsTo(call, build->wheelClip);
     if (!ok) { AutosportLog("Wheel rotation: this executable's code does not match; the game's own wheel is kept"); return; }
-    stockSet = reinterpret_cast<SetPartMatrixFn>(base + setPartMatrix);
-    stockClip = reinterpret_cast<ClipSetterFn>(base + clipSetter);
-    ok = redirect(base + setPartMatrixCall, reinterpret_cast<const void*>(&setPartMatrixHook));
+    stockSet = reinterpret_cast<SetPartMatrixFn>(base + build->wheelMatrix);
+    stockClip = reinterpret_cast<ClipSetterFn>(base + build->wheelClip);
+    ok = redirect(base + build->wheelMatrixCall, reinterpret_cast<const void*>(&setPartMatrixHook));
     if (hideDriver)
-        for (UINT call : clipSetterCalls) ok = ok && redirect(base + call, reinterpret_cast<const void*>(&clipSetterHook));
-    AutosportLog("Wheel rotation: %ld degrees lock to lock, driver %s%s", degrees, hideDriver ? "hidden in the cockpit" : "shown, the wheel held at the game's full lock",
+        for (UINT call : build->wheelClipCalls) ok = ok && redirect(base + call, reinterpret_cast<const void*>(&clipSetterHook));
+    AutosportLog("Wheel rotation (%s): %ld degrees lock to lock, driver %s%s", build->name, degrees, hideDriver ? "hidden in the cockpit" : "shown, the wheel held at the game's full lock",
                  ok ? "" : " (not every call could be taken)");
 }

@@ -64,7 +64,7 @@ internal static class CockpitLights
 // pass the real wheel's rotation lock to lock (-gasvrwheelrotation). Hide driver hides the driver in
 // the cockpit view (-gasvrwheeldriver=hide) and turns the wheel as far as the real one; Follow keeps
 // the driver and turns the wheel degree for degree up to the game's full lock, where it stays.
-// Steam (AVX) build only; VR launches only.
+// Both game builds (Steam AVX and 2014); VR launches only.
 internal static class CockpitWheels
 {
     public const string Game = "game", HideDriver = "hide-driver", Follow = "follow";

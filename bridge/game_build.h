@@ -58,6 +58,11 @@ struct GameBuild {
     // vtable (+4 0, +8 1 pause or 2 unpause), and the online check (__thiscall(service), al) with its
     // service's index variable.
     UINT broadcasterName, broadcasterLookup, broadcastSend, pauseMessage, onlineCheck, onlineService;
+    // The cockpit steering wheel (wheel_rotation.cpp): the anim object's copy of a clip-posed part's
+    // matrix to its nodes (__thiscall(anim, part, const float* matrix) ret 8) and its E8 call in the
+    // anim update's part loop; the steering clip setter (__thiscall(driver, float steering)) and its
+    // two E8 callers; InCarCharacterModelNode's vtable (the driver model).
+    UINT wheelMatrix, wheelMatrixCall, wheelClip, wheelClipCalls[2], driverModelTable;
 };
 
 // The running game's build, or nullptr when it is not a supported one.

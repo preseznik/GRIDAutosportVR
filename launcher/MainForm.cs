@@ -88,7 +88,7 @@ internal sealed partial class MainForm : LauncherForm
         "Set Your wheel's rotation to the rotation in your wheel's driver software (G HUB, Fanatec, Thrustmaster), lock to lock. " +
         "Hide driver hides the driver in the cockpit view and turns the wheel as far as your own. " +
         "Follow keeps the driver: the wheel turns with yours, degree for degree, up to the game's full lock, and stays there as you turn further. " +
-        "VR launches of the Steam version only.";
+        "VR launches only.";
     internal const string ForceFeedbackHelp = "When on, the VR renderer adjusts the force GRID Autosport sends to your wheel. " +
         "Wheel weight scales the steady steering force, Vibration the kerbs, road surface and impacts, and Strength both. " +
         "100% is the game's force unchanged. The game's own force feedback settings still apply and are not changed. " +
