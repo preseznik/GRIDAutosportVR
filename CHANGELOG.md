@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.13
+
+- **The cockpit steering wheel turns as far as yours.** The game turns the steering wheel in the cockpit about 90° each way at full lock, whatever your wheel's rotation: with a 900° wheel, yours turned five times as far as the one you see. Controls → Driving → **Cockpit steering wheel** can now turn it as far as your own wheel. Choose **Hide driver** or **Follow**, and set **Your wheel's rotation** to the rotation in your wheel's driver software (G HUB, Fanatec, Thrustmaster), lock to lock. Hide driver hides the driver while you are in the cockpit view and turns the wheel as far as yours. Follow keeps the driver: the wheel turns with yours, degree for degree, up to the game's full lock, and stays there as you turn further, so small corrections match your hands and the driver's arms never tangle. **Default** keeps the game's own wheel. VR launches of the Steam version.
+
 ## 0.2.12
 
 - **Wheel with its own shifter or pedals.** A Thrustmaster T300 RS or T500 RS with the TH8A shifter, or a Fanatec ClubSport wheel base with ClubSport pedals, can now be bound together in Driving controls. Launch VR refused them with "Two bound devices map to the same game input preset"; both now go into the game's own preset for that pair, each device with its own bindings. Other setups are unchanged.
