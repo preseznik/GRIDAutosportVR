@@ -16,7 +16,9 @@ started by Steam runs on xr-sim (OpenXrRuntimes.TestVdxrManifest). xr-sim uses i
                afterwards, and the measured frame rate kept as Last VR session.
   interrupted  Practice with Potato; the supervisor and the game are killed mid-race, then
                --restore-play must restore the game files and the player's graphics settings.
-  normal       Normal play with Game settings: the settings file is not touched.
+  normal       Normal play with Game settings: the game's own quality, so the launcher stages the
+               settings file only to run the game in a window without VSync (or nothing when the
+               player's file already does), and the player's file comes back afterwards.
   diagnostics  Practice with Diagnostic logging and the performance display on: the system summary in
                supervisor.log, the panel shown and redrawn, and a frame-rate and GPU line each second.
 
@@ -150,8 +152,12 @@ def main():
         if "normal" in only:
             settings(launchMode="Normal", graphicsQuality=None, vrMsaa="game", vrRenderScale=100)
             row = session("normal", drive=15)
-            # The game rewrites its own file as it starts; the launcher must simply not stage one.
-            row["pass"] = bool(row["configDuring"] is not None and not any("Graphics for this session" in l for l in row["supervisorLog"]) and
+            # Game settings keep the game's own quality: since 0.2.4 (140c16d) every VR session runs the
+            # game in a window without VSync, so that is all the launcher may stage, and only when the
+            # player's file is not already like that.
+            staged = [l for l in row["supervisorLog"] if l.startswith("Graphics for this session")]
+            row["pass"] = bool(row["configDuring"] is not None and row["configRestored"] and
+                               all("the game's own quality settings; the game runs in a window of its chosen size, without VSync" in l for l in staged) and
                                not row["leaseAfter"] and row["steps"] and row["steps"][-1][1] == "VR is running.")
         if "diagnostics" in only:
             settings(launchMode="Practice", laps=3, graphicsQuality=None, vrMsaa="game", vrRenderScale=100, diagnosticLogging=True, performanceDisplay=True)
