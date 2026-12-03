@@ -147,7 +147,12 @@ internal static class SelfTests
         Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(CockpitLight: "bright"), file)));
         // Cockpit steering wheel: saved with its rotation; the game's own wheel by default; out-of-range values refused.
         LauncherSettings.Save(new Choices(CockpitWheel: CockpitWheels.HideDriver, WheelRotation: 1080), file);
-        Check(LauncherSettings.Load(file) is { CockpitWheel: CockpitWheels.HideDriver, WheelRotation: 1080 });
+        Check(LauncherSettings.Load(file) is { CockpitWheel: CockpitWheels.HideDriver, WheelRotation: 1080, RemoveSteeringCorrections: true });
+        LauncherSettings.Save(new Choices(RemoveSteeringCorrections: false), file);
+        Check(!LauncherSettings.Load(file).RemoveSteeringCorrections && new Choices().RemoveSteeringCorrections);
+        // Settings saved before 0.2.15 have no removeSteeringCorrections: the corrections are removed.
+        File.WriteAllText(file, "{\"cockpitWheel\": \"follow\"}");
+        Check(LauncherSettings.Load(file).RemoveSteeringCorrections);
         Check(new Choices() is { CockpitWheel: CockpitWheels.Game, WheelRotation: 900 } &&
               LauncherSettings.Load(Path.Combine(data, "no-such-settings.json")).CockpitWheel == CockpitWheels.Game);
         Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(CockpitWheel: "spin"), file)));
@@ -421,7 +426,7 @@ internal static class SelfTests
         Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(HudFollowView: true), (3072, 3264)).SequenceEqual(
             ["-applaunch", "255220", "-gasvrplay=0123456789abcdef0123456789abcdef", "-gasvrmode=openxr", "-gasvrhudfollow=1",
              "-gasvrrecenterkey=121", "-gasvrrecentermods=0", "-gasvrkeephorizon=1", "-gasvrflatkey=117", "-gasvrflatmods=0", "-gasvreyesize=3072x3264", "-gasvrcockpit=1",
-             "-gasvrhudparts=31", "-gasvrhuddistance=100", "-gasvrhudsize=100", "-gasvrhudoffset=0,0", "-gasvrscreendistance=150", "-gasvrnightcockpit=2", "-gasvrtexturefilter=1", "-gasvrseatkeys=9,38,40,37,39,0,0,189,187,72",
+             "-gasvrhudparts=31", "-gasvrhuddistance=100", "-gasvrhudsize=100", "-gasvrhudoffset=0,0", "-gasvrscreendistance=150", "-gasvrnightcockpit=2", "-gasvrsteeringcorrections=off", "-gasvrtexturefilter=1", "-gasvrseatkeys=9,38,40,37,39,0,0,189,187,72",
              "-gasvrpanelpad=40,1,2,4,8,100,200,10000,20000,4000,1000,2000,8000"]));
         var hudArguments = VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(HudShow: false, HudMinimap: false, HudDistance: 12.5m), null);
         Check(hudArguments.Contains("-gasvrhudparts=26") && hudArguments.Contains("-gasvrhuddistance=1250"));
@@ -445,6 +450,13 @@ internal static class SelfTests
         Check(followWheel.Contains("-gasvrwheelrotation=1080") && !followWheel.Any(a => a.StartsWith("-gasvrwheeldriver")));
         var hiddenDriver = VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(CockpitWheel: CockpitWheels.HideDriver), null);
         Check(hiddenDriver.Contains("-gasvrwheelrotation=900") && hiddenDriver.Contains("-gasvrwheeldriver=hide"));
+        Check(gameWheel.Contains("-gasvrsteeringcorrections=off") && hiddenDriver.Contains("-gasvrsteeringcorrections=off"));
+        var shaking = VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(RemoveSteeringCorrections: false), null);
+        Check(!shaking.Any(a => a.StartsWith("-gasvrsteeringcorrections")));
+        var steadyGame = VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(), null);
+        Check(steadyGame.Contains("-gasvrsteeringcorrections=off") && !steadyGame.Any(a => a.StartsWith("-gasvrwheel")));
+        var steadyFollow = VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(CockpitWheel: CockpitWheels.Follow, RemoveSteeringCorrections: true), null);
+        Check(steadyFollow.Contains("-gasvrsteeringcorrections=off") && steadyFollow.Contains("-gasvrwheelrotation=900"));
         Check(!VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(CockpitLight: CockpitLights.Off), null).Any(a => a.StartsWith("-gasvrnightcockpit")));
         Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(CockpitLight: CockpitLights.Always), null).Contains("-gasvrnightcockpit=2"));
         // Texture filtering: 16x by default; Game passes nothing.

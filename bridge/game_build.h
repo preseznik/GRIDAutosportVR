@@ -63,6 +63,10 @@ struct GameBuild {
     // anim update's part loop; the steering clip setter (__thiscall(driver, float steering)) and its
     // two E8 callers; InCarCharacterModelNode's vtable (the driver model).
     UINT wheelMatrix, wheelMatrixCall, wheelClip, wheelClipCalls[2], driverModelTable;
+    // The driver's steering corrections: in each driver's update, before the steering filter, the two
+    // "cmp byte ptr [eax+0AEE8h/0AEE9h],0" that turn on its use of the car's own steer and its added
+    // correction (each followed by the branch that skips it).
+    UINT steerCorrections[2];
 };
 
 // The running game's build, or nullptr when it is not a supported one.

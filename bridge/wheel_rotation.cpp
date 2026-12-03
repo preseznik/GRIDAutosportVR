@@ -1,7 +1,8 @@
 // The cockpit steering wheel turns as far as the player's real wheel (the launcher's Controls ->
 // Driving -> Cockpit steering wheel). -gasvrwheelrotation=DEGREES is the real wheel's lock-to-lock
 // rotation; -gasvrwheeldriver=hide also hides the player's driver while the cockpit view is live.
-// Without the argument the game's own wheel is kept.
+// Without the argument the game's own wheel is kept. -gasvrsteeringcorrections=off (any wheel mode)
+// drives the wheel's animation from the steering input alone (removeSteeringCorrections below).
 //
 // The game turns the cockpit wheel with a per-car animation clip named "steering" of about +-90
 // degrees: the driver's update (VA D2C011, D2F05A) passes its filtered steering (-1..1, driver
@@ -227,12 +228,50 @@ bool redirect(BYTE* call, const void* replacement) {
 bool callsTo(UINT call, UINT target) {
     return base[call] == 0xE8 && call + 5 + *reinterpret_cast<const INT32*>(base + call + 1) == target;
 }
+
+bool write(BYTE* at, const BYTE* bytes, SIZE_T size) {
+    DWORD old;
+    if (!VirtualProtect(at, size, PAGE_EXECUTE_READWRITE, &old)) return false;
+    std::memcpy(at, bytes, size);
+    VirtualProtect(at, size, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), at, size);
+    return true;
+}
+
+// Each driver's update (Steam VA D2F064) builds the target its steering filter (VA D2BD90) moves the
+// wheel clip towards from the car's steering input, then, with two switches its constructor turns on
+// for every race (VA D355F8: manager +0xAEE8 and +0xAEE9 = 1): it swaps in the car's own steer
+// (vehicle +0x1340, given the input's sign), and adds up to half lock more, signed by a vector of the
+// car's (vehicle +0x11D8) whose length ramps it in between 800 and 1000. The bridge skips both, so the
+// target is the steering input itself; the filter, and so the clip's range, are the game's. The added
+// correction is what shakes the wheel and hands: on xr-sim (R8, Washington, test pad weaving at 0.25
+// while driving, 3 Dec) the target strayed up to 0.55 from the input and its frame-to-frame change
+// was 15 times the input's; the animation strayed up to 0.16. With both skipped, 0.035 and 0.03.
+// The 2014 build has the same code (VA 713AE0 and 713AEC, jne short 3).
+bool removeSteeringCorrections() {
+    static const BYTE swapCheck[] = {0x80, 0xB8, 0xE8, 0xAE, 0, 0, 0}, termCheck[] = {0x80, 0xB8, 0xE9, 0xAE, 0, 0, 0};
+    BYTE* swap = base + build->steerCorrections[0];
+    BYTE* term = base + build->steerCorrections[1];
+    // cmp; jne short (past taking the input) | cmp; store the target (5 bytes); je near (past the term).
+    if (std::memcmp(swap, swapCheck, 7) || swap[7] != 0x75 || std::memcmp(term, termCheck, 7) || term[12] != 0x0F || term[13] != 0x84)
+        return false;
+    static const BYTE takeInput[] = {0x90, 0x90}, skipTerm[] = {0x90, 0xE9}; // je rel32 -> nop; jmp rel32 (same target).
+    return write(swap + 7, takeInput, 2) && write(term + 12, skipTerm, 2);
+}
 } // namespace
 
 void AutosportConfigureWheelRotation(const BYTE* image, const wchar_t* commandLine) {
     static bool attempted;
     if (attempted || !image || !commandLine) return;
     attempted = true;
+    build = AutosportGameBuild();
+    base = const_cast<BYTE*>(image);
+    if (wcsstr(commandLine, L" -gasvrsteeringcorrections=off")) {
+        if (build && removeSteeringCorrections())
+            AutosportLog("Steering corrections (%s): removed; the driver's wheel follows the steering input", build->name);
+        else
+            AutosportLog("Steering corrections: this executable's code does not match; the game's are kept");
+    }
     const wchar_t* option = wcsstr(commandLine, L" -gasvrwheelrotation=");
     if (!option) return;
     wchar_t* end;
@@ -240,8 +279,6 @@ void AutosportConfigureWheelRotation(const BYTE* image, const wchar_t* commandLi
     if (degrees < 90 || degrees > 2520) { AutosportLog("Wheel rotation: -gasvrwheelrotation must be 90 to 2520 degrees"); return; }
     halfRange = float(degrees) * 0.5f * pi / 180.f;
     hideDriver = wcsstr(commandLine, L" -gasvrwheeldriver=hide") != nullptr;
-    build = AutosportGameBuild();
-    base = const_cast<BYTE*>(image);
     bool ok = build && callsTo(build->wheelMatrixCall, build->wheelMatrix);
     if (ok)
         for (UINT call : build->wheelClipCalls) ok = ok && callsTo(call, build->wheelClip);

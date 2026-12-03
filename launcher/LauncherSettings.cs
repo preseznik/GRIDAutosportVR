@@ -26,7 +26,7 @@ internal sealed record Choices(bool HudFollowView = false, bool ModernInterface 
     int HudSize = 100, int HudRight = 0, int HudUp = 0, int VrFieldOfView = 100, string VrFieldOfViewCrop = FieldOfView.All,
     string PanelPad = GRIDAutosportVR.PanelPad.Default, string PanelWheel = "",
     int FlatKey = FlatScreen.DefaultKey, int FlatModifiers = 0, DrivingBinding? FlatDevice = null,
-    string CockpitWheel = CockpitWheels.Game, int WheelRotation = CockpitWheels.DefaultRotation)
+    string CockpitWheel = CockpitWheels.Game, int WheelRotation = CockpitWheels.DefaultRotation, bool RemoveSteeringCorrections = true)
 {
     // Graphics -> VR rendering -> Field of view and Crop (FieldOfView): percent of the width and height each eye keeps.
     internal int FieldOfViewX => VrFieldOfViewCrop == FieldOfView.Vertical ? 100 : VrFieldOfView;
@@ -64,7 +64,10 @@ internal static class CockpitLights
 // pass the real wheel's rotation lock to lock (-gasvrwheelrotation). Hide driver hides the driver in
 // the cockpit view (-gasvrwheeldriver=hide) and turns the wheel as far as the real one; Follow keeps
 // the driver and turns the wheel degree for degree up to the game's full lock, where it stays.
-// Both game builds (Steam AVX and 2014); VR launches only.
+// Remove artificial corrections (-gasvrsteeringcorrections=off) drives the wheel's animation from the
+// steering input alone: the game swaps in the car's own steer and adds up to half lock more as the car
+// moves, which shakes the wheel and the driver's hands. On by default. Both game builds (Steam AVX and 2014); VR
+// launches only.
 internal static class CockpitWheels
 {
     public const string Game = "game", HideDriver = "hide-driver", Follow = "follow";
@@ -72,12 +75,12 @@ internal static class CockpitWheels
     public static readonly string[] Ids = [Game, HideDriver, Follow];
     public static readonly (string Id, string Label)[] Labels = [(Game, "Default (game)"), (HideDriver, "Hide driver"), (Follow, "Follow")];
     public static bool ValidRotation(int degrees) => degrees is >= MinRotation and <= MaxRotation;
-    public static string[] Arguments(Choices choices) => choices.CockpitWheel switch
+    public static string[] Arguments(Choices choices) => [.. choices.CockpitWheel switch
     {
         HideDriver => ["-gasvrwheelrotation=" + choices.WheelRotation, "-gasvrwheeldriver=hide"],
         Follow => ["-gasvrwheelrotation=" + choices.WheelRotation],
-        _ => [],
-    };
+        _ => Array.Empty<string>(),
+    }, .. choices.RemoveSteeringCorrections ? ["-gasvrsteeringcorrections=off"] : Array.Empty<string>()];
 }
 
 // Graphics -> VR rendering -> Texture filtering (bridge/texture_filtering.cpp, -gasvrtexturefilter).
@@ -318,7 +321,8 @@ internal static class LauncherSettings
             ReadPanelWheel(document, fileName), flat.Key, flat.Modifiers,
             ReadDeviceButton(document, "flatScreenDevice", FlatScreen.Action, fileName),
             ReadText(document, "cockpitWheel", CockpitWheels.Game, CockpitWheels.Ids.Contains, fileName),
-            ReadRange(document, "wheelRotation", CockpitWheels.DefaultRotation, CockpitWheels.MinRotation, CockpitWheels.MaxRotation, fileName));
+            ReadRange(document, "wheelRotation", CockpitWheels.DefaultRotation, CockpitWheels.MinRotation, CockpitWheels.MaxRotation, fileName),
+            ReadFlag(document, "removeSteeringCorrections", true, fileName));
     }
 
     // panelWheel: an array of one wheel binding (or null) per seat panel action; absent or null for none.
@@ -414,6 +418,7 @@ internal static class LauncherSettings
             throw new ArgumentException("Unsupported cockpit steering wheel setting.");
         document["cockpitWheel"] = choices.CockpitWheel;
         document["wheelRotation"] = choices.WheelRotation;
+        document["removeSteeringCorrections"] = choices.RemoveSteeringCorrections;
         if (!GraphicsCatalog.ValidMsaa(choices.DesktopMsaa) || !GraphicsCatalog.ValidDisplay(choices.DesktopDisplay)) throw new ArgumentException("Unsupported desktop graphics setting.");
         document["desktopVSync"] = choices.DesktopVSync;
         document["desktopMsaa"] = choices.DesktopMsaa;

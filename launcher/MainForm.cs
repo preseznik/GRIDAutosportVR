@@ -84,6 +84,13 @@ internal sealed partial class MainForm : LauncherForm
         Name = "WheelRotation", AccessibleName = "Your wheel's rotation in degrees", Minimum = CockpitWheels.MinRotation, Maximum = CockpitWheels.MaxRotation,
         Increment = 10, Value = CockpitWheels.DefaultRotation, Width = 80,
     };
+    private readonly CheckBox steeringCorrections = new()
+    {
+        Name = "RemoveSteeringCorrections", AccessibleName = "Remove artificial steering corrections", Text = "Remove artificial corrections", Checked = true, AutoSize = true,
+    };
+    internal const string SteeringCorrectionsHelp = "As the car moves, the game adds its own corrections to the cockpit wheel's animation, " +
+        "up to half its lock either way, so the wheel and the driver's hands shake. When on, the wheel follows your steering alone, " +
+        "still smoothed as the game smooths it (on by default). Handling and force feedback are unchanged. Works with every Cockpit wheel choice. VR launches only.";
     internal const string CockpitWheelHelp = "The game turns the steering wheel in the cockpit about 90° each way at full lock, whatever your wheel's rotation. " +
         "Set Your wheel's rotation to the rotation in your wheel's driver software (G HUB, Fanatec, Thrustmaster), lock to lock. " +
         "Hide driver hides the driver in the cockpit view and turns the wheel as far as your own. " +
@@ -296,6 +303,8 @@ internal sealed partial class MainForm : LauncherForm
         Field(driving, "Cockpit wheel", cockpitWheel);
         Field(driving, "Your wheel's rotation (°)", wheelRotation);
         driving.Controls.Add(TextLabel(CockpitWheelHelp));
+        Field(driving, "Steering corrections", steeringCorrections);
+        driving.Controls.Add(TextLabel(SteeringCorrectionsHelp));
 
         var seat = Page(controlTabs, "Seat");
         Section(seat, "Seat position");
@@ -403,6 +412,7 @@ internal sealed partial class MainForm : LauncherForm
         ffbOverride.CheckedChanged += (_, _) => { RefreshForceFeedback(); ChoiceEdited(); };
         cockpitWheel.SelectedIndexChanged += (_, _) => { RefreshCockpitWheel(); ChoiceEdited(); };
         wheelRotation.ValueChanged += (_, _) => ChoiceEdited();
+        steeringCorrections.CheckedChanged += (_, _) => ChoiceEdited();
         RefreshCockpitWheel();
         foreach (var slider in new[] { ffbWeight, ffbStrength, ffbVibration }) slider.ValueChanged += (_, _) => ChoiceEdited();
         RefreshForceFeedback();
@@ -530,7 +540,8 @@ internal sealed partial class MainForm : LauncherForm
         (textureFiltering.SelectedItem as Option)?.Id ?? TextureFilters.Sharp, (cockpitLight.SelectedItem as Option)?.Id ?? CockpitLights.Always, chosenTime))) with
         { HudSize = hudSize.Value, HudRight = hudRight.Value, HudUp = hudUp.Value, VrFieldOfView = vrFieldOfView.Value, VrFieldOfViewCrop = FieldOfViewCrop,
           PanelPad = PanelPadChoice, PanelWheel = PanelWheelChoice, FlatKey = flatKey, FlatModifiers = flatModifiers, FlatDevice = flatDevice,
-          CockpitWheel = (cockpitWheel.SelectedItem as Option)?.Id ?? CockpitWheels.Game, WheelRotation = (int)wheelRotation.Value };
+          CockpitWheel = (cockpitWheel.SelectedItem as Option)?.Id ?? CockpitWheels.Game, WheelRotation = (int)wheelRotation.Value,
+          RemoveSteeringCorrections = steeringCorrections.Checked };
     private string FieldOfViewCrop => (vrFieldOfViewCrop.SelectedItem as Option)?.Id ?? FieldOfView.All;
 
     private void RefreshCockpitWheel() => wheelRotation.Enabled = (cockpitWheel.SelectedItem as Option)?.Id is { } id && id != CockpitWheels.Game;
@@ -662,6 +673,7 @@ internal sealed partial class MainForm : LauncherForm
         ffbOverride.Checked = choices.ForceFeedbackOverride; RefreshForceFeedback();
         cockpitWheel.SelectedIndex = Math.Max(0, Array.IndexOf(CockpitWheels.Ids, choices.CockpitWheel));
         if (CockpitWheels.ValidRotation(choices.WheelRotation)) wheelRotation.Value = choices.WheelRotation;
+        steeringCorrections.Checked = choices.RemoveSteeringCorrections;
         RefreshCockpitWheel();
         newCockpitTextures.Checked = choices.NewCockpitTextures;
         runtime.SelectedItem = OpenXrRuntimes.Valid(choices.Runtime) ? choices.Runtime : OpenXrRuntimes.Default; UpdateRuntimeStatus();
@@ -1349,6 +1361,7 @@ internal sealed partial class MainForm : LauncherForm
         tips.SetToolTip(hudPositions, "Your race position and the gaps to the cars around you.");
         tips.SetToolTip(ffbOverride, ForceFeedbackHelp);
         tips.SetToolTip(cockpitWheel, CockpitWheelHelp);
+        tips.SetToolTip(steeringCorrections, SteeringCorrectionsHelp);
         tips.SetToolTip(wheelRotation, "Your wheel's rotation lock to lock, as set in its driver software (900° is common). Used by Hide driver and Follow.");
         tips.SetToolTip(textureFiltering, "How sharply the game's textures are filtered in VR. 16x anisotropic (default) keeps walls and the road sharp at steep angles; Steadier distance trades a little distant sharpness for less flicker in fine detail; Game keeps the game's own, mostly 4x.");
         tips.SetToolTip(cockpitLight, "Always (default): the inside of the car keeps a faint light in night races and its detail in shade and tunnels in day races, instead of turning pure black. At night: only in night races. Off: the game's own cockpit.");
