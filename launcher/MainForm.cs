@@ -88,7 +88,7 @@ internal sealed partial class MainForm : LauncherForm
     private readonly ValueSlider brakeRumble = new("BrakeRumble", 0, 100, Choices.DefaultBrakeRumble, Choices.EffectStep, "%");
     internal const string RumbleEffectsHelp = "The game has no rumble for the engine while you drive, or for braking. " +
         "Engine adds a hum that rises with the revs, and a pulse on the rev limiter; Braking adds rumble as you brake at speed, " +
-        "and a fast pulse when a wheel locks or ABS works. 0% turns either off. They come from the game's motion telemetry, " +
+        "and a fast pulse when a wheel locks or ABS works. 0% turns either off. Only a controller you drive with gets them. They come from the game's motion telemetry, " +
         "which the launcher keeps on this PC for the session; your own UDP telemetry (SimHub and the like, extradata 3) is read and still sent. " +
         "Launch VR, and Practice / Race on the desktop.";
     // Controls -> Driving -> Cockpit steering wheel (CockpitWheels, bridge/wheel_rotation.cpp).

@@ -26,7 +26,11 @@
 // Braking, on the heavy motor: BRAKE x 0.6 x brake x min(1, speed / 20 m/s); a wheel turning at
 // under 60% of the car's speed while braking (a lock, or ABS working) adds a 12 Hz pulse on both.
 // Each motor sends the strongest of the game's (with its strength) and these. They stop when no
-// packet came for 0.2 s or the game time stood still for 0.25 s (menus, loading, pause).
+// packet came for 0.2 s or the game time stood still for 0.25 s (menus, loading, pause). They go
+// only to a controller in use: one the game's own rumble has reached this session, or whose
+// buttons, triggers or sticks moved in the last 20 s. The game sends to controller 0 every frame
+// even when the player drives with the keyboard, all zeros (a player, 4 Dec 2026: an idle
+// controller hummed with the engine through a keyboard race).
 //
 // The log: the first send to each controller with its result (1167: no controller there), the first
 // telemetry packet, then a line for each 10 s in which a controller vibrated or a send failed:
@@ -47,6 +51,28 @@ namespace {
 using XInputSetStateFn = DWORD (WINAPI*)(DWORD, XINPUT_VIBRATION*);
 using SendToFn = int (WINAPI*)(SOCKET, const char*, int, int, const sockaddr*, int);
 XInputSetStateFn stockSetState;
+using XInputGetStateFn = DWORD (WINAPI*)(DWORD, XINPUT_STATE*);
+XInputGetStateFn stockGetState;
+
+// Controllers in use: the game's own rumble reached it, or its input moved lately.
+constexpr ULONGLONG InputHold = 20000;
+std::atomic<bool> gameRumbled[XUSER_MAX_COUNT];
+std::atomic<ULONGLONG> lastInput[XUSER_MAX_COUNT];
+bool moved(const XINPUT_GAMEPAD& pad) {
+    return pad.wButtons || pad.bLeftTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD || pad.bRightTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD ||
+           std::abs(pad.sThumbLX) > XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE || std::abs(pad.sThumbLY) > XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE ||
+           std::abs(pad.sThumbRX) > XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE || std::abs(pad.sThumbRY) > XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE;
+}
+DWORD WINAPI observedGetState(DWORD user, XINPUT_STATE* state) {
+    const DWORD result = stockGetState(user, state);
+    if (result == ERROR_SUCCESS && state && user < XUSER_MAX_COUNT && moved(state->Gamepad)) lastInput[user] = GetTickCount64();
+    return result;
+}
+bool inUse(DWORD user, ULONGLONG now) {
+    if (user >= XUSER_MAX_COUNT) return false;
+    const ULONGLONG input = lastInput[user].load();
+    return gameRumbled[user].load() || (input && now - input < InputHold);
+}
 SendToFn stockSendTo;
 
 double strength = 1.0;                // the game's rumble, g
@@ -141,7 +167,8 @@ SRWLOCK logLock = SRWLOCK_INIT;
 DWORD WINAPI rumbleSetState(DWORD user, XINPUT_VIBRATION* vibration) {
     if (!vibration) return stockSetState(user, vibration);
     const ULONGLONG now = GetTickCount64();
-    const Extra extra = extraRumble(now);
+    if (user < XUSER_MAX_COUNT && (vibration->wLeftMotorSpeed || vibration->wRightMotorSpeed)) gameRumbled[user] = true;
+    const Extra extra = inUse(user, now) ? extraRumble(now) : Extra{};
     XINPUT_VIBRATION sent{mixed(boosted(vibration->wLeftMotorSpeed), extra.heavy), mixed(boosted(vibration->wRightMotorSpeed), extra.light)};
     const DWORD result = stockSetState(user, &sent);
     if (user >= XUSER_MAX_COUNT) return result;
@@ -171,10 +198,12 @@ DWORD WINAPI rumbleSetState(DWORD user, XINPUT_VIBRATION* vibration) {
             const Window& w = windows[i];
             if (w.on || w.engine > 0.0 || w.brake > 0.0 || (w.failed && w.lastError != ERROR_DEVICE_NOT_CONNECTED))
                 AutosportLog("Rumble controller %lu, last %.0f s: %u sends, %u vibrating, peak left=%u right=%u, average while on left=%llu right=%llu, "
-                             "engine peak=%.0f%% braking peak=%.0f%% (%u locked), telemetry packets=%u, failed=%u (last %lu), strength=%.0f%%%s",
+                             "engine peak=%.0f%% braking peak=%.0f%% (%u locked), telemetry packets=%u, failed=%u (last %lu), strength=%.0f%%, %s%s",
                              i, (now - windowStart) / 1000.0, w.sends, w.on, w.peakLeft, w.peakRight,
                              w.on ? w.sumLeft / w.on : 0, w.on ? w.sumRight / w.on : 0, w.engine * 100.0, w.brake * 100.0, w.locks,
-                             packets.load(), w.failed, w.lastError, strength * 100.0, w.flat ? ", flat screen" : "");
+                             packets.load(), w.failed, w.lastError, strength * 100.0,
+                             gameRumbled[i] ? "in use (the game rumbles it)" : inUse(i, now) ? "in use (input)" : "not in use",
+                             w.flat ? ", flat screen" : "");
             windows[i] = {};
         }
         windowStart = now;
@@ -221,6 +250,9 @@ void AutosportConfigureRumble(const wchar_t* commandLine) {
                          engine, brake, port, sessionTelemetry ? "the session's, kept on this PC" : "the player's own", hooked);
         } else if (!parsed) AutosportLog("Rumble: -gasvrrumblefx is not ENGINE,BRAKE,PORT,session|own; no engine or braking rumble");
     }
+    if (engineShare > 0.0 || brakeShare > 0.0)
+        AutosportLog("Rumble: controller input watched=%d (engine and braking rumble only for a controller in use)",
+                     AutosportHookGameImportOrdinal("xinput1_3.dll", 2, reinterpret_cast<void*>(&observedGetState), reinterpret_cast<void**>(&stockGetState)));
     AutosportLog("Rumble: XInputSetState watched=%d strength=%.0f%%",
                  AutosportHookGameImportOrdinal("xinput1_3.dll", 3, reinterpret_cast<void*>(&rumbleSetState), reinterpret_cast<void**>(&stockSetState)),
                  strength * 100.0);
