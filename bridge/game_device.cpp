@@ -525,6 +525,86 @@ HWND WINAPI testForeground() { HWND own = ownWindow(); return own ? own : stockF
 HWND WINAPI testActive() { HWND own = ownWindow(); return own ? own : stockActive(); }
 HWND WINAPI testFocus() { HWND own = ownWindow(); return own ? own : stockFocus(); }
 
+// Controller rumble (-gasvrrumble=PERCENT, the launcher's Controls -> Driving -> Controller rumble,
+// 100-400) and its log, for reports of weak or missing rumble. The game drives an Xbox controller's
+// two motors through XInputSetState (xinput1_3 ordinal 3, imported by both builds), about once per
+// frame, from its force feedback system (forcefeedback/effectsetup.xml). That file scales most
+// effects far down for a controller: surfaces 0.075-0.3, scrapes 0.07, while crashes, small
+// collisions and gear changes are 0.65-1.0, so only hard hits are felt (two players, 3 Dec 2026;
+// xr-sim, Practice: kerbs ~8000-10000 of 65535 on one motor, hard hits 65535 on both). With a
+// strength g = PERCENT / 100 each motor's x (0-1) becomes 1 - (1 - x)^g: weak rumble about g times
+// stronger, strong rumble easing towards full rather than all clipping to it; 100 is the game's own.
+// The first send to each controller is logged with its result, then a line for each 10 s in which a
+// controller vibrated or a send failed: sends, how many vibrated, each motor's peak and average
+// while on as the game sent them (0-65535; left is the heavy motor, right the light one), failures,
+// the strength and whether the flat screen was on.
+using XInputSetStateFn = DWORD (WINAPI*)(DWORD, XINPUT_VIBRATION*);
+XInputSetStateFn stockXInputSetState;
+struct RumbleWindow { unsigned sends, on, failed; DWORD lastError; WORD peakLeft, peakRight; unsigned long long sumLeft, sumRight; bool flat; };
+RumbleWindow rumble[XUSER_MAX_COUNT];
+bool rumbleSeen[XUSER_MAX_COUNT];
+ULONGLONG rumbleWindowStart;
+SRWLOCK rumbleLock = SRWLOCK_INIT;
+double rumbleStrength = 1.0;
+WORD boostedMotor(WORD speed) {
+    if (!speed || rumbleStrength == 1.0) return speed;
+    const double x = speed / 65535.0;
+    return WORD(std::clamp(std::lround((1.0 - std::pow(1.0 - x, rumbleStrength)) * 65535.0), 1L, 65535L));
+}
+DWORD WINAPI loggedSetState(DWORD user, XINPUT_VIBRATION* vibration) {
+    XINPUT_VIBRATION boosted{};
+    if (vibration) boosted = {boostedMotor(vibration->wLeftMotorSpeed), boostedMotor(vibration->wRightMotorSpeed)};
+    const DWORD result = stockXInputSetState(user, vibration ? &boosted : vibration);
+    if (user >= XUSER_MAX_COUNT || !vibration) return result;
+    AcquireSRWLockExclusive(&rumbleLock);
+    if (!rumbleSeen[user]) {
+        rumbleSeen[user] = true;
+        AutosportLog("Rumble: the game sends vibration to controller %lu, result=%lu%s", user, result,
+                     result == ERROR_SUCCESS ? "" : result == ERROR_DEVICE_NOT_CONNECTED ? " (no controller connected there)" : "");
+    }
+    RumbleWindow& window = rumble[user];
+    ++window.sends;
+    if (result != ERROR_SUCCESS) { ++window.failed; window.lastError = result; }
+    if (vibration->wLeftMotorSpeed || vibration->wRightMotorSpeed) {
+        ++window.on;
+        window.peakLeft = std::max(window.peakLeft, vibration->wLeftMotorSpeed);
+        window.peakRight = std::max(window.peakRight, vibration->wRightMotorSpeed);
+        window.sumLeft += vibration->wLeftMotorSpeed;
+        window.sumRight += vibration->wRightMotorSpeed;
+    }
+    if (AutosportFlatScreenToggled()) window.flat = true;
+    const ULONGLONG now = GetTickCount64();
+    if (!rumbleWindowStart) rumbleWindowStart = now;
+    if (now - rumbleWindowStart >= 10000) {
+        for (DWORD i = 0; i < XUSER_MAX_COUNT; ++i) {
+            const RumbleWindow& w = rumble[i];
+            if (w.on || (w.failed && w.lastError != ERROR_DEVICE_NOT_CONNECTED))
+                AutosportLog("Rumble controller %lu, last %.0f s: %u sends, %u vibrating, peak left=%u right=%u, average while on left=%llu right=%llu, failed=%u (last %lu), strength=%.0f%%%s",
+                             i, (now - rumbleWindowStart) / 1000.0, w.sends, w.on, w.peakLeft, w.peakRight,
+                             w.on ? w.sumLeft / w.on : 0, w.on ? w.sumRight / w.on : 0, w.failed, w.lastError, rumbleStrength * 100.0,
+                             w.flat ? ", flat screen" : "");
+            rumble[i] = {};
+        }
+        rumbleWindowStart = now;
+    }
+    ReleaseSRWLockExclusive(&rumbleLock);
+    return result;
+}
+void hookRumbleLog() {
+    static bool attempted;
+    if (attempted || !(regularPlay || testPad) || !directory[0]) return;
+    attempted = true;
+    // " -gasvrrumble=PERCENT", 100-400; anything else keeps the game's own rumble.
+    if (const wchar_t* at = wcsstr(GetCommandLineW(), L" -gasvrrumble=")) {
+        wchar_t* end = nullptr;
+        const long percent = wcstol(at + wcslen(L" -gasvrrumble="), &end, 10);
+        if (end && (!*end || *end == L' ') && percent >= 100 && percent <= 400) rumbleStrength = percent / 100.0;
+        else AutosportLog("Rumble: -gasvrrumble is not 100-400; the game's own rumble is kept");
+    }
+    AutosportLog("Rumble: XInputSetState watched=%d strength=%.0f%%", hookImport("xinput1_3.dll", nullptr, reinterpret_cast<void*>(&loggedSetState),
+                                                                     reinterpret_cast<void**>(&stockXInputSetState), 3), rumbleStrength * 100.0);
+}
+
 void hookTestPad() {
     static bool attempted;
     if (attempted || !(testPad || (regularPlay && headset)) || !adapterReady || !directory[0]) return;
@@ -555,6 +635,7 @@ extern "C" HRESULT WINAPI AutosportCreateDevice(IDXGIAdapter* adapter, D3D_DRIVE
     static bool seat;
     if (!seat && regularPlay && headset && adapterReady && directory[0]) { seat = true; AutosportSeatConfigure(directory); }
     hookTestPad();
+    hookRumbleLog();
     const HRESULT hr = AutosportSystemCreateDevice(adapter, type, software, flags, levels, count, sdk, device, achieved, context);
     if (SUCCEEDED(hr) && device && *device && headset) { AutosportConfigureTextureFiltering(*device); AutosportConfigureShadowBias(*device); AutosportConfigureShadowConstants(*device); AutosportConfigureDepthPrecision(*device); AutosportConfigureCockpitLight(*device); }
     if (SUCCEEDED(hr) && device && *device && regularPlay && headset) {

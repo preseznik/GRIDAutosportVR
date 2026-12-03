@@ -26,7 +26,8 @@ internal sealed record Choices(bool HudFollowView = false, bool ModernInterface 
     int HudSize = 100, int HudRight = 0, int HudUp = 0, int VrFieldOfView = 100, string VrFieldOfViewCrop = FieldOfView.All,
     string PanelPad = GRIDAutosportVR.PanelPad.Default, string PanelWheel = "",
     int FlatKey = FlatScreen.DefaultKey, int FlatModifiers = 0, DrivingBinding? FlatDevice = null,
-    string CockpitWheel = CockpitWheels.Game, int WheelRotation = CockpitWheels.DefaultRotation, bool RemoveSteeringCorrections = true)
+    string CockpitWheel = CockpitWheels.Game, int WheelRotation = CockpitWheels.DefaultRotation, bool RemoveSteeringCorrections = true,
+    int RumbleStrength = Choices.DefaultRumble)
 {
     // Graphics -> VR rendering -> Field of view and Crop (FieldOfView): percent of the width and height each eye keeps.
     internal int FieldOfViewX => VrFieldOfViewCrop == FieldOfView.Vertical ? 100 : VrFieldOfView;
@@ -44,6 +45,13 @@ internal sealed record Choices(bool HudFollowView = false, bool ModernInterface 
     internal string? ForceFeedbackArgument => ForceFeedbackOverride && ValidForceFeedback &&
         (ForceFeedbackStrength, ForceFeedbackWeight, ForceFeedbackVibration) != (100, 100, 100)
         ? $"-gasvrffb={ForceFeedbackStrength},{ForceFeedbackWeight},{ForceFeedbackVibration}" : null;
+
+    // Controls -> Driving -> Controller rumble (bridge/game_device.cpp, -gasvrrumble): 100 is the game's
+    // own rumble on an Xbox controller; above it weak rumble (kerbs, surfaces, scrapes) is about that
+    // many times stronger and strong rumble eases towards full. Two players found the game's own too weak.
+    internal const int MinRumble = 100, MaxRumble = 400, DefaultRumble = 300, RumbleStep = 10;
+    internal static bool ValidRumble(int percent) => percent is >= MinRumble and <= MaxRumble && percent % RumbleStep == 0;
+    internal string? RumbleArgument => ValidRumble(RumbleStrength) && RumbleStrength != MinRumble ? $"-gasvrrumble={RumbleStrength}" : null;
 
     // The bridge's -gasvrhudparts mask: 1 entire HUD, 2 dial, 4 minimap, 8 counters, 16 position info.
     internal int HudParts => (HudShow ? 1 : 0) | (HudDial ? 2 : 0) | (HudMinimap ? 4 : 0) | (HudCounters ? 8 : 0) | (HudPositions ? 16 : 0);
@@ -211,6 +219,13 @@ internal static class LauncherSettings
         throw new JsonException($"{key} must be a whole number from 0 to {maximum} in {fileName}");
     }
 
+    private static int ReadRumble(JsonObject document, string fileName)
+    {
+        if (!document.TryGetPropertyValue("rumbleStrength", out var node)) return Choices.DefaultRumble;
+        if (node is JsonValue value && value.TryGetValue(out int percent) && Choices.ValidRumble(percent)) return percent;
+        throw new JsonException($"rumbleStrength must be {Choices.MinRumble}-{Choices.MaxRumble} in steps of {Choices.RumbleStep} in {fileName}");
+    }
+
     private static int ReadPercent(JsonObject document, string key, int minimum, string fileName)
     {
         if (!document.TryGetPropertyValue(key, out var node)) return 100;
@@ -322,7 +337,8 @@ internal static class LauncherSettings
             ReadDeviceButton(document, "flatScreenDevice", FlatScreen.Action, fileName),
             ReadText(document, "cockpitWheel", CockpitWheels.Game, CockpitWheels.Ids.Contains, fileName),
             ReadRange(document, "wheelRotation", CockpitWheels.DefaultRotation, CockpitWheels.MinRotation, CockpitWheels.MaxRotation, fileName),
-            ReadFlag(document, "removeSteeringCorrections", true, fileName));
+            ReadFlag(document, "removeSteeringCorrections", true, fileName),
+            ReadRumble(document, fileName));
     }
 
     // panelWheel: an array of one wheel binding (or null) per seat panel action; absent or null for none.
@@ -419,6 +435,8 @@ internal static class LauncherSettings
         document["cockpitWheel"] = choices.CockpitWheel;
         document["wheelRotation"] = choices.WheelRotation;
         document["removeSteeringCorrections"] = choices.RemoveSteeringCorrections;
+        if (!Choices.ValidRumble(choices.RumbleStrength)) throw new ArgumentException("Unsupported controller rumble strength.");
+        document["rumbleStrength"] = choices.RumbleStrength;
         if (!GraphicsCatalog.ValidMsaa(choices.DesktopMsaa) || !GraphicsCatalog.ValidDisplay(choices.DesktopDisplay)) throw new ArgumentException("Unsupported desktop graphics setting.");
         document["desktopVSync"] = choices.DesktopVSync;
         document["desktopMsaa"] = choices.DesktopMsaa;

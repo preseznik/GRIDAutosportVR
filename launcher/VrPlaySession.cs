@@ -192,6 +192,7 @@ internal static partial class VrPlaySession
          .. CockpitWheels.Arguments(choices),
          .. TextureFilters.Argument(choices.TextureFiltering) is { } filter ? new[] { filter } : [],
          .. choices.ForceFeedbackArgument is { } ffb ? new[] { ffb } : [],
+         .. choices.RumbleArgument is { } rumble ? new[] { rumble } : [],
          .. cockpitPack is not null ? new[] { "-gasvrcockpittextures=replace:" + cockpitPack } : [],
          "-gasvrseatkeys=" + choices.SeatKeys, PanelPad.Argument(choices.PanelPad),
          .. PanelWheel.Any(choices.PanelWheel) ? new[] { "-gasvrpanelwheel=1" } : [],
@@ -200,13 +201,14 @@ internal static partial class VrPlaySession
          .. claim is { Count: > 0 } ? new[] { "-gasvrdevice=" + string.Join(',', claim) } : []];
 
     // Desktop Launch with Practice / Race: the session file and the controller claim, while the game
-    // renders on the desktop as it always does (-gasvrmode=desktop). The force feedback override
-    // applies too; the VR-only choices (HUD, cockpit, seat, graphics preset) do not.
+    // renders on the desktop as it always does (-gasvrmode=desktop). The force feedback override and
+    // the controller rumble strength apply too; the VR-only choices (HUD, cockpit, seat, graphics preset) do not.
     // Normal play on the desktop runs through the launcher only for a career profile (session false):
     // the game's own menus, with the VR renderer keeping the profile's saves.
     internal static string[] DesktopArguments(string id, Choices choices, IReadOnlyList<string>? claim = null, bool session = true) =>
         ["-applaunch", Installation.AppId, "-gasvrplay=" + id, "-gasvrmode=desktop",
          .. choices.ForceFeedbackArgument is { } ffb ? new[] { ffb } : [],
+         .. choices.RumbleArgument is { } rumble ? new[] { rumble } : [],
          .. session && Difficulty.Argument(choices) is { } difficulty ? new[] { difficulty } : [],
          .. session ? new[] { "-benchmarkAttract", SessionFile(id) } : [],
          .. claim is { Count: > 0 } ? new[] { "-gasvrdevice=" + string.Join(',', claim) } : []];

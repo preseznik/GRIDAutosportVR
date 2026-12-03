@@ -150,6 +150,21 @@ internal static class SelfTests
         Check(LauncherSettings.Load(file) is { CockpitWheel: CockpitWheels.HideDriver, WheelRotation: 1080, RemoveSteeringCorrections: true });
         LauncherSettings.Save(new Choices(RemoveSteeringCorrections: false), file);
         Check(!LauncherSettings.Load(file).RemoveSteeringCorrections && new Choices().RemoveSteeringCorrections);
+        // Controller rumble: 300% by default and for settings saved before it existed; saved; 100% passes
+        // nothing (the game's own); off-range or off-step values refused.
+        Check(new Choices().RumbleStrength == 300 && LauncherSettings.Load(Path.Combine(data, "no-such-settings.json")).RumbleStrength == 300);
+        LauncherSettings.Save(new Choices(RumbleStrength: 150), file);
+        Check(LauncherSettings.Load(file).RumbleStrength == 150);
+        File.WriteAllText(file, "{\"forceFeedbackOverride\": true}");
+        Check(LauncherSettings.Load(file).RumbleStrength == 300);
+        File.WriteAllText(file, "{\"rumbleStrength\": 1000}");
+        Check(Throws<JsonException>(() => LauncherSettings.Load(file)));
+        Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(RumbleStrength: 50), file)) &&
+              Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(RumbleStrength: 410), file)) &&
+              Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(RumbleStrength: 155), file)));
+        Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(RumbleStrength: 400), null).Contains("-gasvrrumble=400"));
+        Check(!VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(RumbleStrength: 100), null).Any(a => a.StartsWith("-gasvrrumble")));
+        Check(!VrPlaySession.DesktopArguments("0123456789abcdef0123456789abcdef", new Choices(RumbleStrength: 100)).Any(a => a.StartsWith("-gasvrrumble")));
         // Settings saved before 0.2.15 have no removeSteeringCorrections: the corrections are removed.
         File.WriteAllText(file, "{\"cockpitWheel\": \"follow\"}");
         Check(LauncherSettings.Load(file).RemoveSteeringCorrections);
@@ -426,7 +441,7 @@ internal static class SelfTests
         Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(HudFollowView: true), (3072, 3264)).SequenceEqual(
             ["-applaunch", "255220", "-gasvrplay=0123456789abcdef0123456789abcdef", "-gasvrmode=openxr", "-gasvrhudfollow=1",
              "-gasvrrecenterkey=121", "-gasvrrecentermods=0", "-gasvrkeephorizon=1", "-gasvrflatkey=117", "-gasvrflatmods=0", "-gasvreyesize=3072x3264", "-gasvrcockpit=1",
-             "-gasvrhudparts=31", "-gasvrhuddistance=100", "-gasvrhudsize=100", "-gasvrhudoffset=0,0", "-gasvrscreendistance=150", "-gasvrnightcockpit=2", "-gasvrsteeringcorrections=off", "-gasvrtexturefilter=1", "-gasvrseatkeys=9,38,40,37,39,0,0,189,187,72",
+             "-gasvrhudparts=31", "-gasvrhuddistance=100", "-gasvrhudsize=100", "-gasvrhudoffset=0,0", "-gasvrscreendistance=150", "-gasvrnightcockpit=2", "-gasvrsteeringcorrections=off", "-gasvrtexturefilter=1", "-gasvrrumble=300", "-gasvrseatkeys=9,38,40,37,39,0,0,189,187,72",
              "-gasvrpanelpad=40,1,2,4,8,100,200,10000,20000,4000,1000,2000,8000"]));
         var hudArguments = VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(HudShow: false, HudMinimap: false, HudDistance: 12.5m), null);
         Check(hudArguments.Contains("-gasvrhudparts=26") && hudArguments.Contains("-gasvrhuddistance=1250"));
@@ -595,7 +610,7 @@ internal static class SelfTests
         }
         // Desktop Launch with Practice / Race: the session and the claim, none of the headset's choices.
         var desktopArgs = VrPlaySession.DesktopArguments(id, new Choices(LaunchMode: "Practice", ForceFeedbackOverride: true, ForceFeedbackStrength: 80), ["xinput_pad"]);
-        Check(desktopArgs.SequenceEqual(["-applaunch", Installation.AppId, "-gasvrplay=" + id, "-gasvrmode=desktop", "-gasvrffb=80,100,100",
+        Check(desktopArgs.SequenceEqual(["-applaunch", Installation.AppId, "-gasvrplay=" + id, "-gasvrmode=desktop", "-gasvrffb=80,100,100", "-gasvrrumble=300",
             "-benchmarkAttract", "GASVR_" + id + ".xml", "-gasvrdevice=xinput_pad"]));
         Check(!VrPlaySession.DesktopArguments(id, new Choices(LaunchMode: "Race")).Any(a => a.StartsWith("-gasvrdevice") || a.StartsWith("-gasvrffb")));
         Check(!VrPlaySession.EndSession(game, TimeSpan.Zero)); // No game runs from the fake folder.

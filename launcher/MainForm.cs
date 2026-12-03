@@ -77,6 +77,12 @@ internal sealed partial class MainForm : LauncherForm
     private readonly ValueSlider ffbWeight = new("ForceFeedbackWeight", Choices.FfbMinimumWeight, 100, 100, suffix: "%");
     private readonly ValueSlider ffbStrength = new("ForceFeedbackStrength", 0, 100, 100, suffix: "%");
     private readonly ValueSlider ffbVibration = new("ForceFeedbackVibration", 0, 100, 100, suffix: "%");
+    // Controls -> Driving -> Force feedback -> Controller rumble (bridge/game_device.cpp, -gasvrrumble).
+    private readonly ValueSlider rumbleStrength = new("RumbleStrength", Choices.MinRumble, Choices.MaxRumble, Choices.DefaultRumble, Choices.RumbleStep, "%");
+    internal const string RumbleHelp = "Controller rumble sets how strongly an Xbox controller rumbles. The game's own rumble is weak: " +
+        "you mostly feel hard hits, hardly kerbs, gravel or scrapes. Above 100% weak rumble is about that many times stronger " +
+        "and strong rumble rises towards full, so crashes still stand out. 100% is the game's own; the game's Vibration setting still applies. " +
+        "300% by default. Launch VR, and Practice / Race on the desktop.";
     // Controls -> Driving -> Cockpit steering wheel (CockpitWheels, bridge/wheel_rotation.cpp).
     private readonly ComboBox cockpitWheel = new() { Name = "CockpitWheel", AccessibleName = "Cockpit steering wheel", DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     private readonly NumericUpDown wheelRotation = new()
@@ -297,6 +303,8 @@ internal sealed partial class MainForm : LauncherForm
         Field(driving, "Strength", ffbStrength);
         Field(driving, "Vibration", ffbVibration);
         driving.Controls.Add(TextLabel(ForceFeedbackHelp));
+        Field(driving, "Controller rumble", rumbleStrength);
+        driving.Controls.Add(TextLabel(RumbleHelp));
         Section(driving, "Cockpit steering wheel");
         foreach (var (id, label) in CockpitWheels.Labels) cockpitWheel.Items.Add(new Option(id, label));
         cockpitWheel.SelectedIndex = 0;
@@ -414,7 +422,7 @@ internal sealed partial class MainForm : LauncherForm
         wheelRotation.ValueChanged += (_, _) => ChoiceEdited();
         steeringCorrections.CheckedChanged += (_, _) => ChoiceEdited();
         RefreshCockpitWheel();
-        foreach (var slider in new[] { ffbWeight, ffbStrength, ffbVibration }) slider.ValueChanged += (_, _) => ChoiceEdited();
+        foreach (var slider in new[] { ffbWeight, ffbStrength, ffbVibration, rumbleStrength }) slider.ValueChanged += (_, _) => ChoiceEdited();
         RefreshForceFeedback();
         runtime.SelectedIndexChanged += (_, _) => { UpdateRuntimeStatus(); ChoiceEdited(); };
         seatCar.SelectedIndexChanged += (_, _) => ShowSeat();
@@ -541,7 +549,7 @@ internal sealed partial class MainForm : LauncherForm
         { HudSize = hudSize.Value, HudRight = hudRight.Value, HudUp = hudUp.Value, VrFieldOfView = vrFieldOfView.Value, VrFieldOfViewCrop = FieldOfViewCrop,
           PanelPad = PanelPadChoice, PanelWheel = PanelWheelChoice, FlatKey = flatKey, FlatModifiers = flatModifiers, FlatDevice = flatDevice,
           CockpitWheel = (cockpitWheel.SelectedItem as Option)?.Id ?? CockpitWheels.Game, WheelRotation = (int)wheelRotation.Value,
-          RemoveSteeringCorrections = steeringCorrections.Checked };
+          RemoveSteeringCorrections = steeringCorrections.Checked, RumbleStrength = rumbleStrength.Value };
     private string FieldOfViewCrop => (vrFieldOfViewCrop.SelectedItem as Option)?.Id ?? FieldOfView.All;
 
     private void RefreshCockpitWheel() => wheelRotation.Enabled = (cockpitWheel.SelectedItem as Option)?.Id is { } id && id != CockpitWheels.Game;
@@ -674,6 +682,7 @@ internal sealed partial class MainForm : LauncherForm
         cockpitWheel.SelectedIndex = Math.Max(0, Array.IndexOf(CockpitWheels.Ids, choices.CockpitWheel));
         if (CockpitWheels.ValidRotation(choices.WheelRotation)) wheelRotation.Value = choices.WheelRotation;
         steeringCorrections.Checked = choices.RemoveSteeringCorrections;
+        if (Choices.ValidRumble(choices.RumbleStrength)) rumbleStrength.Value = choices.RumbleStrength;
         RefreshCockpitWheel();
         newCockpitTextures.Checked = choices.NewCockpitTextures;
         runtime.SelectedItem = OpenXrRuntimes.Valid(choices.Runtime) ? choices.Runtime : OpenXrRuntimes.Default; UpdateRuntimeStatus();
@@ -1362,6 +1371,7 @@ internal sealed partial class MainForm : LauncherForm
         tips.SetToolTip(ffbOverride, ForceFeedbackHelp);
         tips.SetToolTip(cockpitWheel, CockpitWheelHelp);
         tips.SetToolTip(steeringCorrections, SteeringCorrectionsHelp);
+        tips.SetToolTip(rumbleStrength, RumbleHelp);
         tips.SetToolTip(wheelRotation, "Your wheel's rotation lock to lock, as set in its driver software (900° is common). Used by Hide driver and Follow.");
         tips.SetToolTip(textureFiltering, "How sharply the game's textures are filtered in VR. 16x anisotropic (default) keeps walls and the road sharp at steep angles; Steadier distance trades a little distant sharpness for less flicker in fine detail; Game keeps the game's own, mostly 4x.");
         tips.SetToolTip(cockpitLight, "Always (default): the inside of the car keeps a faint light in night races and its detail in shade and tunnels in day races, instead of turning pure black. At night: only in night races. Off: the game's own cockpit.");
