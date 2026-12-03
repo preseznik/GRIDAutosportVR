@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.16
+
+- **Stronger controller rumble.** GRID Autosport's own rumble on an Xbox controller is weak: you mostly feel hard hits, and hardly kerbs, gravel or scrapes. The new Controls → Driving → Force feedback → **Controller rumble** (300% by default) makes weak rumble about three times stronger, while strong rumble rises towards full, so crashes still stand out. Set it to 100% for the game's own rumble. Works in Launch VR, and in Practice / Race on the desktop.
+- **Rumble in the session log.** The session log now records the rumble the game sends to each controller, for reports of weak or missing rumble.
+
 ## 0.2.15
 
 - **Steadier cockpit steering wheel.** As you drive, the game adds its own corrections to the steering wheel's animation in the cockpit, up to half its lock either way, so the wheel and the driver's hands shake. The wheel now follows your steering alone, still smoothed as the game smooths it. Handling and force feedback are unchanged. It works with every Cockpit wheel choice, in the Steam and 2014 versions. To bring back the game's own animation, turn off Controls → Driving → **Steering corrections → Remove artificial corrections**. VR launches only. Not yet checked with a real wheel in a headset.
