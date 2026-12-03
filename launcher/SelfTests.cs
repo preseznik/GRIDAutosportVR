@@ -165,6 +165,18 @@ internal static class SelfTests
         Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(RumbleStrength: 400), null).Contains("-gasvrrumble=400"));
         Check(!VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(RumbleStrength: 100), null).Any(a => a.StartsWith("-gasvrrumble")));
         Check(!VrPlaySession.DesktopArguments("0123456789abcdef0123456789abcdef", new Choices(RumbleStrength: 100)).Any(a => a.StartsWith("-gasvrrumble")));
+        // Engine and Braking rumble: 40% and 60% by default (also for older settings), saved, 0-100 in 5s.
+        Check(new Choices() is { EngineRumble: 40, BrakeRumble: 60, RumbleEffects: true } && !new Choices(EngineRumble: 0, BrakeRumble: 0).RumbleEffects);
+        LauncherSettings.Save(new Choices(EngineRumble: 0, BrakeRumble: 85), file);
+        Check(LauncherSettings.Load(file) is { EngineRumble: 0, BrakeRumble: 85 });
+        Check(Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(EngineRumble: 101), file)) &&
+              Throws<ArgumentException>(() => LauncherSettings.Save(new Choices(BrakeRumble: 42), file)));
+        File.WriteAllText(file, "{\"rumbleStrength\": 200}");
+        Check(LauncherSettings.Load(file) is { EngineRumble: 40, BrakeRumble: 60 });
+        File.WriteAllText(file, "{\"engineRumble\": -5}");
+        Check(Throws<JsonException>(() => LauncherSettings.Load(file)));
+        Check(VrPlaySession.SteamArguments("0123456789abcdef0123456789abcdef", new Choices(), null, rumbleFx: "-gasvrrumblefx=40,60,20799,session").Contains("-gasvrrumblefx=40,60,20799,session"));
+        Check(VrPlaySession.DesktopArguments("0123456789abcdef0123456789abcdef", new Choices(), rumbleFx: "-gasvrrumblefx=0,60,5555,own").Contains("-gasvrrumblefx=0,60,5555,own"));
         // Settings saved before 0.2.15 have no removeSteeringCorrections: the corrections are removed.
         File.WriteAllText(file, "{\"cockpitWheel\": \"follow\"}");
         Check(LauncherSettings.Load(file).RemoveSteeringCorrections);

@@ -233,6 +233,37 @@ internal static class GraphicsCatalog
         return changed ? Serialize(config, root) : config;
     }
 
+    // Controls -> Driving -> Engine and Braking rumble (bridge/rumble.cpp): the game's motion telemetry
+    // (<motion>: the 264-byte extradata 3 packet with engine rate, brake and wheel speeds, every frame)
+    // for the bridge, which reads it from the game's sendto. A player's own UDP telemetry with
+    // extradata 3 (SimHub and the like) is left as it is and read on its way (mode "own"); one with
+    // less data is left alone too, and then there is no engine or braking rumble (mode null). Otherwise
+    // (the game's default D-BOX output, or telemetry off) the session copy sends to TelemetryPort on
+    // this PC, and the bridge keeps those packets from the network (mode "session").
+    internal const int TelemetryPort = 20799;
+    internal static byte[] ApplyMotion(byte[] config, out string? mode, out int port)
+    {
+        var root = Root(config);
+        var motion = root.Element("motion");
+        var enabled = string.Equals((string?)motion?.Attribute("enabled"), "true", StringComparison.OrdinalIgnoreCase);
+        var ip = ((string?)motion?.Attribute("ip"))?.Trim() ?? "";
+        if (enabled && ip.Length > 0 && !ip.Equals("dbox", StringComparison.OrdinalIgnoreCase))
+        {
+            var ownPort = int.TryParse((string?)motion!.Attribute("port"), out var p) && p is > 0 and <= 65535 ? p : 0;
+            var full = (string?)motion.Attribute("extradata") == "3";
+            (mode, port) = full && ownPort > 0 ? ("own", ownPort) : (null, 0);
+            return config;
+        }
+        if (motion is null) { motion = new XElement("motion"); root.Add(motion); }
+        motion.SetAttributeValue("enabled", "true");
+        motion.SetAttributeValue("ip", "127.0.0.1");
+        motion.SetAttributeValue("port", TelemetryPort.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        motion.SetAttributeValue("delay", "1");
+        motion.SetAttributeValue("extradata", "3");
+        (mode, port) = ("session", TelemetryPort);
+        return Serialize(config, root);
+    }
+
     // "Ultra, VR MSAA Off" for a session log or summary.
     internal static string Describe(string quality, string msaa)
     {

@@ -27,7 +27,7 @@ internal sealed record Choices(bool HudFollowView = false, bool ModernInterface 
     string PanelPad = GRIDAutosportVR.PanelPad.Default, string PanelWheel = "",
     int FlatKey = FlatScreen.DefaultKey, int FlatModifiers = 0, DrivingBinding? FlatDevice = null,
     string CockpitWheel = CockpitWheels.Game, int WheelRotation = CockpitWheels.DefaultRotation, bool RemoveSteeringCorrections = true,
-    int RumbleStrength = Choices.DefaultRumble)
+    int RumbleStrength = Choices.DefaultRumble, int EngineRumble = Choices.DefaultEngineRumble, int BrakeRumble = Choices.DefaultBrakeRumble)
 {
     // Graphics -> VR rendering -> Field of view and Crop (FieldOfView): percent of the width and height each eye keeps.
     internal int FieldOfViewX => VrFieldOfViewCrop == FieldOfView.Vertical ? 100 : VrFieldOfView;
@@ -52,6 +52,11 @@ internal sealed record Choices(bool HudFollowView = false, bool ModernInterface 
     internal const int MinRumble = 100, MaxRumble = 400, DefaultRumble = 300, RumbleStep = 10;
     internal static bool ValidRumble(int percent) => percent is >= MinRumble and <= MaxRumble && percent % RumbleStep == 0;
     internal string? RumbleArgument => ValidRumble(RumbleStrength) && RumbleStrength != MinRumble ? $"-gasvrrumble={RumbleStrength}" : null;
+    // Controls -> Driving -> Engine and Braking rumble (bridge/rumble.cpp, -gasvrrumblefx): 0-100 percent,
+    // made by the bridge from the game's motion telemetry, which the game has no rumble for.
+    internal const int DefaultEngineRumble = 40, DefaultBrakeRumble = 60, EffectStep = 5;
+    internal static bool ValidEffect(int percent) => percent is >= 0 and <= 100 && percent % EffectStep == 0;
+    internal bool RumbleEffects => ValidEffect(EngineRumble) && ValidEffect(BrakeRumble) && (EngineRumble > 0 || BrakeRumble > 0);
 
     // The bridge's -gasvrhudparts mask: 1 entire HUD, 2 dial, 4 minimap, 8 counters, 16 position info.
     internal int HudParts => (HudShow ? 1 : 0) | (HudDial ? 2 : 0) | (HudMinimap ? 4 : 0) | (HudCounters ? 8 : 0) | (HudPositions ? 16 : 0);
@@ -226,6 +231,13 @@ internal static class LauncherSettings
         throw new JsonException($"rumbleStrength must be {Choices.MinRumble}-{Choices.MaxRumble} in steps of {Choices.RumbleStep} in {fileName}");
     }
 
+    private static int ReadEffect(JsonObject document, string key, int fallback, string fileName)
+    {
+        if (!document.TryGetPropertyValue(key, out var node)) return fallback;
+        if (node is JsonValue value && value.TryGetValue(out int percent) && Choices.ValidEffect(percent)) return percent;
+        throw new JsonException($"{key} must be 0-100 in steps of {Choices.EffectStep} in {fileName}");
+    }
+
     private static int ReadPercent(JsonObject document, string key, int minimum, string fileName)
     {
         if (!document.TryGetPropertyValue(key, out var node)) return 100;
@@ -338,7 +350,9 @@ internal static class LauncherSettings
             ReadText(document, "cockpitWheel", CockpitWheels.Game, CockpitWheels.Ids.Contains, fileName),
             ReadRange(document, "wheelRotation", CockpitWheels.DefaultRotation, CockpitWheels.MinRotation, CockpitWheels.MaxRotation, fileName),
             ReadFlag(document, "removeSteeringCorrections", true, fileName),
-            ReadRumble(document, fileName));
+            ReadRumble(document, fileName),
+            ReadEffect(document, "engineRumble", Choices.DefaultEngineRumble, fileName),
+            ReadEffect(document, "brakeRumble", Choices.DefaultBrakeRumble, fileName));
     }
 
     // panelWheel: an array of one wheel binding (or null) per seat panel action; absent or null for none.
@@ -437,6 +451,9 @@ internal static class LauncherSettings
         document["removeSteeringCorrections"] = choices.RemoveSteeringCorrections;
         if (!Choices.ValidRumble(choices.RumbleStrength)) throw new ArgumentException("Unsupported controller rumble strength.");
         document["rumbleStrength"] = choices.RumbleStrength;
+        if (!Choices.ValidEffect(choices.EngineRumble) || !Choices.ValidEffect(choices.BrakeRumble)) throw new ArgumentException("Unsupported engine or braking rumble.");
+        document["engineRumble"] = choices.EngineRumble;
+        document["brakeRumble"] = choices.BrakeRumble;
         if (!GraphicsCatalog.ValidMsaa(choices.DesktopMsaa) || !GraphicsCatalog.ValidDisplay(choices.DesktopDisplay)) throw new ArgumentException("Unsupported desktop graphics setting.");
         document["desktopVSync"] = choices.DesktopVSync;
         document["desktopMsaa"] = choices.DesktopMsaa;

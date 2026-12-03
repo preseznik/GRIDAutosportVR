@@ -156,6 +156,34 @@ internal static class GraphicsPresetTests
         var vsyncOff = VrPlaySession.PlanGraphics(new Choices(), fullscreenPath);
         Check(vsyncOff is not null && Encoding.UTF8.GetString(vsyncOff.Staged) == File.ReadAllText(fullscreenPath).Replace("vsync=\"1\"", "vsync=\"0\""), vsyncOff?.Description ?? "no plan");
         File.Delete(fullscreenPath);
+        // Engine and Braking rumble: the game's motion telemetry for the bridge. The game's default
+        // D-BOX output, telemetry off or no <motion> become 127.0.0.1:20799 with extradata 3 for the
+        // session; a player's own UDP telemetry is never changed, and read only with extradata 3.
+        string Motion(string attributes) => originalText.Replace("</hardware_settings_config>", "\t<motion " + attributes + " />\r\n</hardware_settings_config>");
+        var dbox = Motion("enabled=\"true\" ip=\"dbox\" port=\"20777\" delay=\"1\" extradata=\"0\"");
+        Check(Encoding.UTF8.GetString(GraphicsCatalog.ApplyMotion(Encoding.UTF8.GetBytes(dbox), out var motionMode, out var motionPort)) ==
+              dbox.Replace("ip=\"dbox\" port=\"20777\" delay=\"1\" extradata=\"0\"", "ip=\"127.0.0.1\" port=\"20799\" delay=\"1\" extradata=\"3\"") &&
+              motionMode == "session" && motionPort == 20799, "motion from D-BOX");
+        var off = Motion("enabled=\"false\" ip=\"192.168.1.20\" port=\"20777\" delay=\"2\" extradata=\"0\"");
+        Check(Encoding.UTF8.GetString(GraphicsCatalog.ApplyMotion(Encoding.UTF8.GetBytes(off), out motionMode, out _)) ==
+              Motion("enabled=\"true\" ip=\"127.0.0.1\" port=\"20799\" delay=\"1\" extradata=\"3\"") && motionMode == "session", "motion from off");
+        Check(Encoding.UTF8.GetString(GraphicsCatalog.ApplyMotion(original, out motionMode, out _)).Contains("<motion enabled=\"true\" ip=\"127.0.0.1\" port=\"20799\" delay=\"1\" extradata=\"3\" />") &&
+              motionMode == "session", "motion added");
+        var ownFull = Encoding.UTF8.GetBytes(Motion("enabled=\"true\" ip=\"192.168.1.20\" port=\"5555\" delay=\"1\" extradata=\"3\""));
+        Check(ReferenceEquals(GraphicsCatalog.ApplyMotion(ownFull, out motionMode, out motionPort), ownFull) && motionMode == "own" && motionPort == 5555, "own telemetry");
+        var ownBasic = Encoding.UTF8.GetBytes(Motion("enabled=\"true\" ip=\"127.0.0.1\" port=\"20777\" delay=\"1\" extradata=\"0\""));
+        Check(ReferenceEquals(GraphicsCatalog.ApplyMotion(ownBasic, out motionMode, out motionPort), ownBasic) && motionMode is null && motionPort == 0, "own basic telemetry");
+        // The session plan with them: desktop sessions stage only the telemetry; VR adds it to the graphics.
+        var desktopPlan = VrPlaySession.PlanSessionSettings(new Choices(), desktop: true, out var rumbleFx, out var rumbleNote);
+        Check(desktopPlan is not null && desktopPlan.Original.SequenceEqual(original) && desktopPlan.Description == "motion telemetry for engine and braking rumble" &&
+              Encoding.UTF8.GetString(desktopPlan.Staged).Contains("port=\"20799\"") && rumbleFx == "-gasvrrumblefx=40,60,20799,session" && rumbleNote is not null, rumbleFx ?? "no rumble");
+        Check(VrPlaySession.PlanSessionSettings(new Choices(EngineRumble: 0, BrakeRumble: 0), desktop: true, out rumbleFx, out rumbleNote) is null && rumbleFx is null && rumbleNote is null);
+        Check(VrPlaySession.PlanSessionSettings(new Choices(EngineRumble: 0, BrakeRumble: 0), desktop: false, out rumbleFx, out _) is null && rumbleFx is null);
+        var vrPlan = VrPlaySession.PlanSessionSettings(new Choices(VrMsaa: "off", EngineRumble: 25, BrakeRumble: 0), desktop: false, out rumbleFx, out _);
+        Check(vrPlan is not null && vrPlan.Description == "the game's own quality settings, VR anti-aliasing Off; motion telemetry for engine and braking rumble" &&
+              GraphicsCatalog.Read(vrPlan.Staged, out var vrMsaa)["Shadows"] == "ultra" && vrMsaa == "off" && rumbleFx == "-gasvrrumblefx=25,0,20799,session", vrPlan?.Description ?? "no plan");
+        Check(VrPlaySession.PlanSessionSettings(new Choices(), desktop: true, out rumbleFx, out rumbleNote, GraphicsCatalog.ConfigPath + ".missing") is null &&
+              rumbleFx is null && rumbleNote!.Contains("not saved"));
         // Graphics → Desktop: VSync on by default, anti-aliasing and display mode only when chosen;
         // nothing else in the file changes, and an unchanged file is returned as it is.
         var desktop = GraphicsCatalog.ApplyDesktop(original, true, GraphicsCatalog.GameSettings, GraphicsCatalog.GameSettings);

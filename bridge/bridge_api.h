@@ -26,6 +26,10 @@ bool AutosportCarCameraLive();
 const BYTE* AutosportGameImage();
 // Replaces one import of the game executable; the original stays callable through *original.
 bool AutosportHookGameImport(const char* dll, const char* function, void* replacement, void** original);
+// The same for an import by ordinal (xinput1_3, ws2_32).
+bool AutosportHookGameImportOrdinal(const char* dll, WORD ordinal, void* replacement, void** original);
+// Controller rumble (rumble.cpp): -gasvrrumble strength, -gasvrrumblefx engine and braking rumble, and the log.
+void AutosportConfigureRumble(const wchar_t* commandLine);
 // Seat adjustment (seat.cpp): the head-cam view of this race, the cockpit check, offsets and panel.
 void AutosportSetHeadCam(int index);
 void AutosportSetDrivingViews(unsigned mask);

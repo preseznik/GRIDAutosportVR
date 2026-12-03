@@ -70,6 +70,35 @@ internal static partial class VrPlaySession
             (staged.AsSpan().SequenceEqual(quality) ? "" : "; the game runs in a window of its chosen size, without VSync");
         return new GraphicsPlan(path, original, staged, description);
     }
+    // The session's copy of the player's hardware settings: the VR graphics (PlanGraphics, VR only) and,
+    // with Engine or Braking rumble on, the game's motion telemetry for the bridge (GraphicsCatalog.ApplyMotion).
+    // rumbleFx is the bridge's -gasvrrumblefx argument, or null without engine or braking rumble.
+    internal static GraphicsPlan? PlanSessionSettings(Choices choices, bool desktop, out string? rumbleFx, out string? rumbleNote, string? path = null)
+    {
+        path ??= GraphicsCatalog.ConfigPath;
+        var graphics = desktop ? null : PlanGraphics(choices, path);
+        (rumbleFx, rumbleNote) = (null, null);
+        if (!choices.RumbleEffects) return graphics;
+        if (!File.Exists(path))
+        {
+            rumbleNote = "No engine or braking rumble: GRID Autosport has not saved its hardware settings yet.";
+            return graphics;
+        }
+        var original = graphics?.Original ?? File.ReadAllBytes(path);
+        var current = graphics?.Staged ?? original;
+        var staged = GraphicsCatalog.ApplyMotion(current, out var mode, out var port);
+        if (mode is null)
+        {
+            rumbleNote = "No engine or braking rumble: the game's motion telemetry is set to the player's own UDP address without extradata=\"3\".";
+            return graphics;
+        }
+        rumbleFx = $"-gasvrrumblefx={choices.EngineRumble},{choices.BrakeRumble},{port},{mode}";
+        rumbleNote = mode == "own"
+            ? $"Engine and braking rumble read the player's own motion telemetry (port {port}), which is sent on unchanged."
+            : $"Engine and braking rumble: the session's settings send the game's motion telemetry to port {port} on this PC; the VR renderer keeps it off the network.";
+        if (ReferenceEquals(staged, current)) return graphics;
+        return new GraphicsPlan(path, original, staged, (graphics is null ? "" : graphics.Description + "; ") + "motion telemetry for engine and braking rumble");
+    }
     private static string FlowFile(string folder) => Path.Combine(folder, "system", "flow.bin");
 
     private static string SessionFolder(string id) => Path.Combine(LauncherSettings.DataDirectory, "sessions", id);
@@ -173,7 +202,7 @@ internal static partial class VrPlaySession
     // after each loading screen and keeps the profile's own controls in its saves.
     // fieldOfView: the percent of each eye's width and height kept (-gasvrfov), only with an eye size.
     internal static string[] SteamArguments(string id, Choices choices, (int Width, int Height)? eyeSize, bool session = false,
-        IReadOnlyList<string>? claim = null, string? cockpitPack = null, (int X, int Y)? fieldOfView = null) =>
+        IReadOnlyList<string>? claim = null, string? cockpitPack = null, (int X, int Y)? fieldOfView = null, string? rumbleFx = null) =>
         ["-applaunch", Installation.AppId, "-gasvrplay=" + id, "-gasvrmode=openxr", "-gasvrhudfollow=" + (choices.HudFollowView ? "1" : "0"),
          "-gasvrrecenterkey=" + choices.RecenterKey, "-gasvrrecentermods=" + choices.RecenterModifiers, "-gasvrkeephorizon=" + (choices.KeepHorizonLevel ? "1" : "0"),
          .. FlatScreen.Arguments(choices),
@@ -193,6 +222,7 @@ internal static partial class VrPlaySession
          .. TextureFilters.Argument(choices.TextureFiltering) is { } filter ? new[] { filter } : [],
          .. choices.ForceFeedbackArgument is { } ffb ? new[] { ffb } : [],
          .. choices.RumbleArgument is { } rumble ? new[] { rumble } : [],
+         .. rumbleFx is not null ? new[] { rumbleFx } : [],
          .. cockpitPack is not null ? new[] { "-gasvrcockpittextures=replace:" + cockpitPack } : [],
          "-gasvrseatkeys=" + choices.SeatKeys, PanelPad.Argument(choices.PanelPad),
          .. PanelWheel.Any(choices.PanelWheel) ? new[] { "-gasvrpanelwheel=1" } : [],
@@ -205,10 +235,11 @@ internal static partial class VrPlaySession
     // the controller rumble strength apply too; the VR-only choices (HUD, cockpit, seat, graphics preset) do not.
     // Normal play on the desktop runs through the launcher only for a career profile (session false):
     // the game's own menus, with the VR renderer keeping the profile's saves.
-    internal static string[] DesktopArguments(string id, Choices choices, IReadOnlyList<string>? claim = null, bool session = true) =>
+    internal static string[] DesktopArguments(string id, Choices choices, IReadOnlyList<string>? claim = null, bool session = true, string? rumbleFx = null) =>
         ["-applaunch", Installation.AppId, "-gasvrplay=" + id, "-gasvrmode=desktop",
          .. choices.ForceFeedbackArgument is { } ffb ? new[] { ffb } : [],
          .. choices.RumbleArgument is { } rumble ? new[] { rumble } : [],
+         .. rumbleFx is not null ? new[] { rumbleFx } : [],
          .. session && Difficulty.Argument(choices) is { } difficulty ? new[] { difficulty } : [],
          .. session ? new[] { "-benchmarkAttract", SessionFile(id) } : [],
          .. claim is { Count: > 0 } ? new[] { "-gasvrdevice=" + string.Join(',', claim) } : []];
@@ -321,7 +352,7 @@ internal static partial class VrPlaySession
             var claim = session is not null ? DeviceClaim(controls) : inputs.Count > 0 ? NormalClaim(controls) : null;
             string? cockpitNote = null;
             var cockpitPack = desktop ? null : CockpitPack(choices, out cockpitNote);
-            var graphics = desktop ? null : PlanGraphics(choices);
+            var graphics = PlanSessionSettings(choices, desktop, out var rumbleFx, out var rumbleNote);
             WriteCarNames();
             try
             {
@@ -344,7 +375,8 @@ internal static partial class VrPlaySession
                 var start = build.ThroughSteam
                     ? new ProcessStartInfo(client!) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(client) }
                     : new ProcessStartInfo(Path.Combine(folder, build.Executable)) { UseShellExecute = false, WorkingDirectory = folder };
-                var arguments = desktop ? DesktopArguments(id, choices, claim, session is not null) : SteamArguments(id, choices, eyeSize, session is not null, claim, cockpitPack, fieldOfView);
+                var arguments = desktop ? DesktopArguments(id, choices, claim, session is not null, rumbleFx) : SteamArguments(id, choices, eyeSize, session is not null, claim, cockpitPack, fieldOfView, rumbleFx);
+                if (rumbleNote is not null) Record(id, rumbleNote);
                 foreach (var arg in build.Arguments.Concat(arguments.Skip(build.ThroughSteam ? 0 : 2)))
                     start.ArgumentList.Add(arg);
                 if (cockpitNote is not null) Record(id, cockpitNote);
