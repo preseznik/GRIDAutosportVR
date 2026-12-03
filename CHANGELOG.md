@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.15
+
+- **Steadier cockpit steering wheel.** As you drive, the game adds its own corrections to the steering wheel's animation in the cockpit, up to half its lock either way, so the wheel and the driver's hands shake. The wheel now follows your steering alone, still smoothed as the game smooths it. Handling and force feedback are unchanged. It works with every Cockpit wheel choice, in the Steam and 2014 versions. To bring back the game's own animation, turn off Controls → Driving → **Steering corrections → Remove artificial corrections**. VR launches only. Not yet checked with a real wheel in a headset.
+
 ## 0.2.14
 
 - **Cockpit steering wheel in the 2014 version.** Controls → Driving → **Cockpit steering wheel** (Hide driver and Follow) now also works when you play the 2014 version of GRID Autosport, not only the Steam version.
