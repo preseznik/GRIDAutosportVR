@@ -148,9 +148,12 @@ Choose a mode from the player's `<motion>` element **as it is before the session
 
 | The player's `<motion>` | What the session does | Mode |
 |---|---|---|
-| Off, missing, or `ip="dbox"` (the default) | Session copy sets `enabled="true" ip="127.0.0.1" port="20799" delay="1" extradata="3"`. Add the element if it is missing. | `session`: the bridge **swallows** those packets, so nothing goes on the network. |
+| Enabled, `ip="dbox"`, **and D-BOX's software is installed** | Leave the file unchanged. | No engine or braking rumble (mode `dbox`). Say so in the session log. |
+| Off, missing, or `ip="dbox"` (the default) without D-BOX's software | Session copy sets `enabled="true" ip="127.0.0.1" port="20799" delay="1" extradata="3"`. Add the element if it is missing. | `session`: the bridge **swallows** those packets, so nothing goes on the network. |
 | Enabled to a real address, `extradata="3"` | Leave the file unchanged; use the player's port. | `own`: the bridge reads each packet, then passes it on unchanged (SimHub and the like keep working). |
 | Enabled to a real address, extradata below 3 | Leave the file unchanged. | No engine or braking rumble. Tell the player why in the session log. |
+
+**`ip="dbox"` is not an address.** With it, the game loads D-BOX's LiveMotion plug-in from `<Program Files>\D-BOX\Gaming\LiveMotion\dbox_grid\` and drives a D-BOX motion rig through it, without UDP. All four exes carry that path. Replacing `ip="dbox"` stops a player's rig. 0.2.16 did exactly that; a D-BOX owner reported it on 4 Dec 2026, for Autosport and DiRT 3. Autosport 0.2.17 detects D-BOX's software (`GraphicsCatalog.DboxInstalled`): a `D-BOX` folder under either Program Files, or `HKLM\SOFTWARE\D-BOX` in the 32- or 64-bit registry view. Then it leaves `<motion>` alone. Without D-BOX's software, `dbox` is just the game's default and is taken over as before.
 
 Rules:
 - The port 20799 is Autosport's. Any free fixed port is fine, as long as it is not 20777, the usual SimHub/D-BOX port.
@@ -215,7 +218,7 @@ Adapt the help text from `RumbleHelp` / `RumbleEffectsHelp` in [MainForm.cs](../
 **Self-tests** (follow the mod's existing style):
 - Settings: defaults, save/load, invalid values.
 - Arguments or env vars: present or absent for each setting combination.
-- Motion staging, five cases: D-BOX default, motion off, element missing, own with extradata 3, own with less.
+- Motion staging, seven cases: D-BOX default without D-BOX installed, `dbox` with D-BOX installed (unchanged), `dbox` but motion off with D-BOX installed (taken over), motion off, element missing, own with extradata 3, own with less.
 - The session plan: rumble note and settings.
 - Native, where the mod has native tests: the boost curve, the engine and braking formulas, and the stop and in-use rules.
 

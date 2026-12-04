@@ -164,6 +164,13 @@ internal static class GraphicsPresetTests
         Check(Encoding.UTF8.GetString(GraphicsCatalog.ApplyMotion(Encoding.UTF8.GetBytes(dbox), out var motionMode, out var motionPort)) ==
               dbox.Replace("ip=\"dbox\" port=\"20777\" delay=\"1\" extradata=\"0\"", "ip=\"127.0.0.1\" port=\"20799\" delay=\"1\" extradata=\"3\"") &&
               motionMode == "session" && motionPort == 20799, "motion from D-BOX");
+        // ip="dbox" with D-BOX's software installed drives a motion rig through D-BOX's plug-in: never changed.
+        var dboxBytes = Encoding.UTF8.GetBytes(dbox);
+        Check(ReferenceEquals(GraphicsCatalog.ApplyMotion(dboxBytes, out motionMode, out motionPort, dboxInstalled: true), dboxBytes) &&
+              motionMode == "dbox" && motionPort == 0, "D-BOX rig kept");
+        var dboxOff = Motion("enabled=\"false\" ip=\"dbox\" port=\"20777\" delay=\"1\" extradata=\"0\"");
+        Check(Encoding.UTF8.GetString(GraphicsCatalog.ApplyMotion(Encoding.UTF8.GetBytes(dboxOff), out motionMode, out _, dboxInstalled: true)) ==
+              Motion("enabled=\"true\" ip=\"127.0.0.1\" port=\"20799\" delay=\"1\" extradata=\"3\"") && motionMode == "session", "D-BOX output off");
         var off = Motion("enabled=\"false\" ip=\"192.168.1.20\" port=\"20777\" delay=\"2\" extradata=\"0\"");
         Check(Encoding.UTF8.GetString(GraphicsCatalog.ApplyMotion(Encoding.UTF8.GetBytes(off), out motionMode, out _)) ==
               Motion("enabled=\"true\" ip=\"127.0.0.1\" port=\"20799\" delay=\"1\" extradata=\"3\"") && motionMode == "session", "motion from off");
@@ -174,14 +181,21 @@ internal static class GraphicsPresetTests
         var ownBasic = Encoding.UTF8.GetBytes(Motion("enabled=\"true\" ip=\"127.0.0.1\" port=\"20777\" delay=\"1\" extradata=\"0\""));
         Check(ReferenceEquals(GraphicsCatalog.ApplyMotion(ownBasic, out motionMode, out motionPort), ownBasic) && motionMode is null && motionPort == 0, "own basic telemetry");
         // The session plan with them: desktop sessions stage only the telemetry; VR adds it to the graphics.
-        var desktopPlan = VrPlaySession.PlanSessionSettings(new Choices(), desktop: true, out var rumbleFx, out var rumbleNote);
+        var desktopPlan = VrPlaySession.PlanSessionSettings(new Choices(), desktop: true, out var rumbleFx, out var rumbleNote, dboxInstalled: false);
         Check(desktopPlan is not null && desktopPlan.Original.SequenceEqual(original) && desktopPlan.Description == "motion telemetry for engine and braking rumble" &&
               Encoding.UTF8.GetString(desktopPlan.Staged).Contains("port=\"20799\"") && rumbleFx == "-gasvrrumblefx=40,60,20799,session" && rumbleNote is not null, rumbleFx ?? "no rumble");
         Check(VrPlaySession.PlanSessionSettings(new Choices(EngineRumble: 0, BrakeRumble: 0), desktop: true, out rumbleFx, out rumbleNote) is null && rumbleFx is null && rumbleNote is null);
         Check(VrPlaySession.PlanSessionSettings(new Choices(EngineRumble: 0, BrakeRumble: 0), desktop: false, out rumbleFx, out _) is null && rumbleFx is null);
-        var vrPlan = VrPlaySession.PlanSessionSettings(new Choices(VrMsaa: "off", EngineRumble: 25, BrakeRumble: 0), desktop: false, out rumbleFx, out _);
+        var vrPlan = VrPlaySession.PlanSessionSettings(new Choices(VrMsaa: "off", EngineRumble: 25, BrakeRumble: 0), desktop: false, out rumbleFx, out _, dboxInstalled: false);
         Check(vrPlan is not null && vrPlan.Description == "the game's own quality settings, VR anti-aliasing Off; motion telemetry for engine and braking rumble" &&
               GraphicsCatalog.Read(vrPlan.Staged, out var vrMsaa)["Shadows"] == "ultra" && vrMsaa == "off" && rumbleFx == "-gasvrrumblefx=25,0,20799,session", vrPlan?.Description ?? "no plan");
+        var dboxPath = Path.Combine(Path.GetTempPath(), $"gasvr-dbox-{Environment.ProcessId}.xml");
+        File.WriteAllText(dboxPath, dbox);
+        Check(VrPlaySession.PlanSessionSettings(new Choices(), desktop: true, out rumbleFx, out rumbleNote, dboxPath, dboxInstalled: true) is null &&
+              rumbleFx is null && rumbleNote!.Contains("D-BOX"), rumbleNote ?? "no note");
+        Check(VrPlaySession.PlanSessionSettings(new Choices(), desktop: true, out rumbleFx, out _, dboxPath, dboxInstalled: false) is { } dboxSession &&
+              rumbleFx == "-gasvrrumblefx=40,60,20799,session" && Encoding.UTF8.GetString(dboxSession.Staged).Contains("ip=\"127.0.0.1\""), rumbleFx ?? "no rumble");
+        File.Delete(dboxPath);
         Check(VrPlaySession.PlanSessionSettings(new Choices(), desktop: true, out rumbleFx, out rumbleNote, GraphicsCatalog.ConfigPath + ".missing") is null &&
               rumbleFx is null && rumbleNote!.Contains("not saved"));
         // Graphics → Desktop: VSync on by default, anti-aliasing and display mode only when chosen;

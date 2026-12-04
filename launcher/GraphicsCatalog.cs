@@ -237,17 +237,27 @@ internal static class GraphicsCatalog
     // (<motion>: the 264-byte extradata 3 packet with engine rate, brake and wheel speeds, every frame)
     // for the bridge, which reads it from the game's sendto. A player's own UDP telemetry with
     // extradata 3 (SimHub and the like) is left as it is and read on its way (mode "own"); one with
-    // less data is left alone too, and then there is no engine or braking rumble (mode null). Otherwise
-    // (the game's default D-BOX output, or telemetry off) the session copy sends to TelemetryPort on
-    // this PC, and the bridge keeps those packets from the network (mode "session").
+    // less data is left alone too, and then there is no engine or braking rumble (mode null). ip="dbox"
+    // is not an address: the game then loads D-BOX's LiveMotion plug-in (Program Files\D-BOX\Gaming    // LiveMotion\dbox_grid) and drives a D-BOX motion rig through it, without UDP. With D-BOX's software
+    // on this PC (dboxInstalled) that output is left as it is and there is no engine or braking rumble
+    // (mode "dbox"; 0.2.16 replaced it, and a player's rig stopped moving in launcher sessions, 4 Dec
+    // 2026). Otherwise (the game's default ip="dbox" with no D-BOX software, or telemetry off) the
+    // session copy sends to TelemetryPort on this PC, and the bridge keeps those packets from the
+    // network (mode "session").
     internal const int TelemetryPort = 20799;
-    internal static byte[] ApplyMotion(byte[] config, out string? mode, out int port)
+    internal static byte[] ApplyMotion(byte[] config, out string? mode, out int port, bool dboxInstalled = false)
     {
         var root = Root(config);
         var motion = root.Element("motion");
         var enabled = string.Equals((string?)motion?.Attribute("enabled"), "true", StringComparison.OrdinalIgnoreCase);
         var ip = ((string?)motion?.Attribute("ip"))?.Trim() ?? "";
-        if (enabled && ip.Length > 0 && !ip.Equals("dbox", StringComparison.OrdinalIgnoreCase))
+        var dbox = ip.Equals("dbox", StringComparison.OrdinalIgnoreCase);
+        if (enabled && dbox && dboxInstalled)
+        {
+            (mode, port) = ("dbox", 0);
+            return config;
+        }
+        if (enabled && ip.Length > 0 && !dbox)
         {
             var ownPort = int.TryParse((string?)motion!.Attribute("port"), out var p) && p is > 0 and <= 65535 ? p : 0;
             var full = (string?)motion.Attribute("extradata") == "3";
@@ -262,6 +272,28 @@ internal static class GraphicsCatalog
         motion.SetAttributeValue("extradata", "3");
         (mode, port) = ("session", TelemetryPort);
         return Serialize(config, root);
+    }
+
+    // D-BOX's software on this PC: its folder under either Program Files (the game looks for
+    // D-BOX\Gaming\LiveMotion there) or its registry key.
+    internal static bool DboxInstalled()
+    {
+        foreach (var folder in new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles })
+        {
+            var root = Environment.GetFolderPath(folder);
+            if (root.Length > 0 && Directory.Exists(Path.Combine(root, "D-BOX"))) return true;
+        }
+        try
+        {
+            foreach (var view in new[] { Microsoft.Win32.RegistryView.Registry32, Microsoft.Win32.RegistryView.Registry64 })
+            {
+                using var machine = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, view);
+                using var key = machine.OpenSubKey(@"SOFTWARE\D-BOX");
+                if (key is not null) return true;
+            }
+        }
+        catch (Exception exception) when (exception is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
+        return false;
     }
 
     // "Ultra, VR MSAA Off" for a session log or summary.

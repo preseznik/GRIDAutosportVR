@@ -73,7 +73,8 @@ internal static partial class VrPlaySession
     // The session's copy of the player's hardware settings: the VR graphics (PlanGraphics, VR only) and,
     // with Engine or Braking rumble on, the game's motion telemetry for the bridge (GraphicsCatalog.ApplyMotion).
     // rumbleFx is the bridge's -gasvrrumblefx argument, or null without engine or braking rumble.
-    internal static GraphicsPlan? PlanSessionSettings(Choices choices, bool desktop, out string? rumbleFx, out string? rumbleNote, string? path = null)
+    // dboxInstalled: for tests; null looks for D-BOX's software on this PC.
+    internal static GraphicsPlan? PlanSessionSettings(Choices choices, bool desktop, out string? rumbleFx, out string? rumbleNote, string? path = null, bool? dboxInstalled = null)
     {
         path ??= GraphicsCatalog.ConfigPath;
         var graphics = desktop ? null : PlanGraphics(choices, path);
@@ -86,7 +87,12 @@ internal static partial class VrPlaySession
         }
         var original = graphics?.Original ?? File.ReadAllBytes(path);
         var current = graphics?.Staged ?? original;
-        var staged = GraphicsCatalog.ApplyMotion(current, out var mode, out var port);
+        var staged = GraphicsCatalog.ApplyMotion(current, out var mode, out var port, dboxInstalled ?? GraphicsCatalog.DboxInstalled());
+        if (mode == "dbox")
+        {
+            rumbleNote = "No engine or braking rumble: the game's motion output goes to D-BOX (ip=\"dbox\" with D-BOX's software on this PC), and is left as it is.";
+            return graphics;
+        }
         if (mode is null)
         {
             rumbleNote = "No engine or braking rumble: the game's motion telemetry is set to the player's own UDP address without extradata=\"3\".";
