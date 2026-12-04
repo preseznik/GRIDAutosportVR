@@ -404,10 +404,35 @@ internal static class SelfTests
         Check(Installation.FolderProblem(other).Contains("does not support") && Installation.VrLaunchProblem(other, null, null)!.Contains("2014") &&
               GameBuilds.Detect(other) is null && !Installation.GameExists(other));
         File.WriteAllBytes(Path.Combine(other, "GRIDAutosport_avx.exe"), [0]);
-        Check(Installation.FolderProblem(other).Contains("appmanifest_255220.acf") && Program.InstallProblem(true, other)!.Contains("Steam knows about"));
-        Directory.Delete(other, true);
+        Check(Installation.FolderProblem(other, []) is var outside && outside.Contains("not in a Steam library") && outside.Contains("install GRID Autosport in Steam") &&
+              Program.InstallProblem(true, other)!.Contains("not in a Steam library"));
         File.WriteAllBytes(Path.Combine(game, "GRIDAutosport.exe"), [0]);
         Check(Program.InstallProblem(true, game) is null && Program.InstallProblem(false, game) is null);
+        // Steam's own copy found in a library: the player is pointed to it.
+        Check(Installation.FolderProblem(other, [library]).EndsWith("Steam's GRID Autosport is in " + game + ": choose that folder."));
+        Directory.Delete(other, true);
+        // Each way a Steam-version folder can fail to be Steam's installation names its reason.
+        string SteamCopy(string name, string? manifest, string folder = Installation.GameName)
+        {
+            var copy = Path.Combine(LauncherSettings.DataDirectory, name, "steamapps", "common", folder);
+            Directory.CreateDirectory(copy);
+            File.WriteAllBytes(Path.Combine(copy, "GRIDAutosport.exe"), [0]);
+            File.WriteAllBytes(Path.Combine(copy, "GRIDAutosport_avx.exe"), [0]);
+            if (manifest is not null) File.WriteAllText(Path.Combine(LauncherSettings.DataDirectory, name, "steamapps", "appmanifest_255220.acf"), manifest);
+            return copy;
+        }
+        var unrecorded = SteamCopy("fake-unrecorded", null);
+        Check(Installation.FolderProblem(unrecorded, []) is var unlisted && unlisted.Contains("has no appmanifest_255220.acf") && unlisted.Contains("Settings → Storage"));
+        var wrongApp = SteamCopy("fake-wrong-app", "\"appid\"\t\t\"1\"\r\n\"installdir\"\t\t\"GRID Autosport\"\r\n");
+        Check(Installation.FolderProblem(wrongApp, []).Contains("is not Steam's record of GRID Autosport") && !Installation.GameExists(wrongApp));
+        var renamed = SteamCopy("fake-renamed", "\"AppID\"\t\t\"255220\"\r\n\"installdir\"\t\t\"GRID Autosport\"\r\n", "GRID Autosport VR");
+        Check(Installation.FolderProblem(renamed, []) is var rename && rename.Contains("named \"GRID Autosport VR\"") && rename.EndsWith("Rename it back to \"GRID Autosport\"."));
+        var original = SteamCopy("fake-renamed", null);
+        Check(Installation.FolderProblem(renamed, [Path.Combine(LauncherSettings.DataDirectory, "fake-renamed")]) is var copied &&
+              copied.Contains("This is a copy") && copied.EndsWith("Choose " + original + "."));
+        // Steam's .acf keys are not case-sensitive ("AppID").
+        Check(Installation.GameExists(original) && !Installation.GameExists(renamed));
+        foreach (var name in new[] { "fake-unrecorded", "fake-wrong-app", "fake-renamed" }) Directory.Delete(Path.Combine(LauncherSettings.DataDirectory, name), true);
         File.WriteAllText(Path.Combine(game, Installation.PlayLease), "{}");
         Check(Program.InstallProblem(true, game)!.Contains("Restore original files") && Program.InstallProblem(false, game)!.Contains("Restore original files"));
         Directory.Delete(library, true);

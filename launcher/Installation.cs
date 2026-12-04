@@ -35,25 +35,61 @@ internal static class Installation
         ? "This GRID Autosport is a " + build.Label + " (" + build.Executable + " differs from the supported file). It was not tested: VR may not start or may misbehave."
         : null;
 
-    private static bool SteamGame(string folder)
+    private static bool SteamGame(string folder) =>
+        File.Exists(Path.Combine(folder, "GRIDAutosport.exe")) && NotSteamInstallation(folder) is null;
+
+    // Why a folder is not the one Steam installed the game in, or null when it is: a folder of a
+    // library's steamapps\common named as that library's appmanifest_255220.acf says (installdir).
+    // The Steam version starts through Steam, which runs only the copy it installed. Reason says
+    // which check failed; Fix, what to do when Steam has no copy elsewhere (FolderProblem).
+    private static (string Reason, string Fix)? NotSteamInstallation(string folder)
     {
+        const string Reinstall = "Steam finds the files and checks them instead of downloading the game again.";
         try
         {
             var game = new DirectoryInfo(folder);
             var common = game.Parent;
-            if (common is null || !string.Equals(common.Name, "common", StringComparison.OrdinalIgnoreCase) || common.Parent is null) return false;
-            if (!File.Exists(Path.Combine(game.FullName, "GRIDAutosport.exe"))) return false;
-            var manifest = Path.Combine(common.Parent.FullName, "appmanifest_" + AppId + ".acf");
-            if (!File.Exists(manifest)) return false;
+            if (common is null || !string.Equals(common.Name, "common", StringComparison.OrdinalIgnoreCase) || common.Parent is null)
+                return ("This folder is not in a Steam library, and the Steam version of GRID Autosport only starts from the folder Steam installed it in.",
+                        "Move the folder to steamapps\\common\\GRID Autosport in one of your Steam libraries, then install GRID Autosport in Steam to that library: " + Reinstall);
+            var steamapps = common.Parent.FullName;
+            var manifest = Path.Combine(steamapps, "appmanifest_" + AppId + ".acf");
+            if (!File.Exists(manifest))
+                return ("Steam has no record of GRID Autosport in this library: " + steamapps + " has no appmanifest_" + AppId + ".acf.",
+                        "If you copied the game here, install GRID Autosport in Steam to this library (add it under Steam → Settings → Storage if it is not listed): " + Reinstall);
             var fields = File.ReadAllText(manifest);
-            return Regex.IsMatch(fields, "(?m)^\\s*\"appid\"\\s+\"" + AppId + "\"\\s*$") &&
-                   Regex.IsMatch(fields, "(?im)^\\s*\"installdir\"\\s+\"" + Regex.Escape(game.Name) + "\"\\s*$");
+            if (ManifestValue(fields, "appid") != AppId)
+                return (manifest + " is not Steam's record of GRID Autosport (app " + AppId + ").", "Verify the game files in Steam.");
+            var installdir = ManifestValue(fields, "installdir");
+            if (string.IsNullOrEmpty(installdir))
+                return (manifest + " does not say which folder GRID Autosport is in.", "Verify the game files in Steam.");
+            if (string.Equals(installdir, game.Name, StringComparison.OrdinalIgnoreCase)) return null;
+            var installed = Path.Combine(common.FullName, installdir);
+            return Directory.Exists(installed)
+                ? ("This is a copy: Steam installed GRID Autosport in " + installed + ", not in this folder.", "Choose " + installed + ".")
+                : ("This folder is named \"" + game.Name + "\", but Steam installed GRID Autosport in a folder named \"" + installdir + "\".",
+                   "Rename it back to \"" + installdir + "\".");
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return ("Steam's record of GRID Autosport in this library could not be read: " + error.Message, "Choose the folder Steam installed the game in (steamapps\\common\\GRID Autosport).");
+        }
     }
 
+    // A key's value in a Steam .acf file (keys are not case-sensitive), or null.
+    private static string? ManifestValue(string fields, string key) =>
+        Regex.Match(fields, "(?im)^\\s*\"" + Regex.Escape(key) + "\"\\s+\"([^\"]*)\"\\s*$") is { Success: true } match ? match.Groups[1].Value : null;
+
+    // The folder Steam installed the game in, in any of its libraries (SteamLibrary.SteamLibraries), or null.
+    private static string? SteamInstallation(IEnumerable<string> libraries) => libraries
+        .Select(library => Path.Combine(library, "steamapps", "common", GameName))
+        .FirstOrDefault(folder => Path.IsPathFullyQualified(folder) && SteamGame(folder));
+
     // Why a folder the player chose is not a usable installation, in words they can act on.
-    public static string FolderProblem(string? folder)
+    public static string FolderProblem(string? folder) => FolderProblem(folder, SteamLibrary.SteamLibraries());
+
+    // libraries: where to look for Steam's own copy of the game, to point a player who chose another folder to it.
+    internal static string FolderProblem(string? folder, IEnumerable<string> libraries)
     {
         if (string.IsNullOrWhiteSpace(folder) || !Path.IsPathFullyQualified(folder) || !Directory.Exists(folder))
             return "Choose your GRID Autosport folder.";
@@ -61,8 +97,13 @@ internal static class Installation
             return "This folder has no GRIDAutosport.exe. Choose your GRID Autosport folder.";
         if (!File.Exists(Path.Combine(folder, "GRIDAutosport_avx.exe")))
             return "This GRIDAutosport.exe is a version GRID Autosport VR does not support. It supports the Steam version and GRIDAutosport.exe 1.0.103.1840 from 2014, and modified copies of them (not tested).";
-        return "This folder is not a GRID Autosport installation that Steam knows about (no matching appmanifest_255220.acf in its Steam library). " +
-               "Choose the folder Steam installed the game in (steamapps\\common\\GRID Autosport).";
+        if (NotSteamInstallation(folder) is not { } problem)
+            return "Choose the folder Steam installed GRID Autosport in (steamapps\\common\\GRID Autosport).";
+        // Steam's own copy elsewhere is the quickest fix, unless the reason already names it.
+        var installed = SteamInstallation(libraries);
+        return installed is not null && !problem.Reason.Contains(installed, StringComparison.OrdinalIgnoreCase)
+            ? problem.Reason + " Steam's GRID Autosport is in " + installed + ": choose that folder."
+            : problem.Reason + " " + problem.Fix;
     }
 
     public static string? FindGame()
