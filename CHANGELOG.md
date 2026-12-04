@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.17
+
+- **Clearer message when the game folder is refused.** If you choose a GRID Autosport folder that Steam did not install the game in, the launcher and installer now say why: the folder is outside a Steam library, Steam has no record of the game in that library, or the folder was renamed. They also say what to do, and if Steam has the game in another folder, they name it so you can choose it.
+
 ## 0.2.16
 
 - **Stronger controller rumble.** GRID Autosport's own rumble on an Xbox controller is weak: you mostly feel hard hits, and hardly kerbs, gravel or scrapes. The new Controls → Driving → Force feedback → **Controller rumble** (300% by default) makes weak rumble about three times stronger, while strong rumble rises towards full, so crashes still stand out. Set it to 100% for the game's own rumble. Works in Launch VR, and in Practice / Race on the desktop.
