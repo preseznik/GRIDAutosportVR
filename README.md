@@ -42,7 +42,9 @@ Use **Help / About** (**?** or **F1**) to check for updates and read the instruc
 
 **An OpenXR add-on stops VR from starting:** GRID Autosport is a 32-bit game, and an add-on layer such as ReShade or OpenXR OBS Mirror that has no working 32-bit library can stop every 32-bit OpenXR app from starting. **Launch VR** then names the layer and offers **Disable and retry** when its installed registration provides its own disable switch. Review which features will be unavailable before accepting. The layer is disabled only for GRID Autosport VR; other applications keep their settings. **Remember for this GRID Autosport VR installation** is optional and is saved only after the headset check works. To undo it, use **Settings → VR compatibility → Manage layer bypasses… → Re-enable selected**. A changed layer registration needs approval again.
 
-Use **Open logs** in the launcher and attach the newest session folder when reporting a problem. Settings live in `%LOCALAPPDATA%\GRIDAutosportVR` and are kept when you update or uninstall. The launcher keeps that folder small by itself: session logs older than 30 days go (the 20 newest always stay), and so do downloaded installers once they are installed.
+Use **Open logs** to find the latest session when reporting a problem. In **Advanced → Settings**, choose **Diagnostics → Log history** for older sessions or **Headset check → Headset logs** for OpenXR checks.
+
+The launcher checks `%LOCALAPPDATA%\GRIDAutosportVR` once a day while idle. It keeps all sessions and headset logs from the last 7 days and at least the newest 5 of each. Once it verifies that the game files were restored, it deletes expired sessions without creating archives. It also removes expired headset logs. Verified update installers over 24 hours old are removed once the same or a newer release is installed. Recovery files, your settings, profiles, saves and cockpit textures stay untouched. Updates and uninstalls keep your settings.
 
 GRID Autosport VR requires your own copy of GRID Autosport. No game files or saves are included.
 

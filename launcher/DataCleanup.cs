@@ -1,80 +1,164 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Win32.SafeHandles;
+
 namespace GRIDAutosportVR;
 
-// Keeps %LOCALAPPDATA%\GRIDAutosportVR from growing without end; run in the background when the
-// launcher opens. Session folders (sessions\<id>: bridge.log, supervisor.log, diagnostics) and the
-// launcher's logs: the newest KeepNewest always stay, others go once older than MaxAge. A session
-// folder that still holds a backup of a game file (an .exe or .bin: a VR session staged and not yet
-// restored) is never removed. Downloaded update installers go once this launcher is their version
-// or newer, and unfinished downloads after a day. Settings, profiles, driving controls and add-ons
-// (the cockpit texture pack) are not touched.
-internal static class DataCleanup
+// One shared data folder for all installations. Only a packaged launcher in the selected
+// game folder does maintenance. Self-tests run individual passes in isolated fixtures.
+internal sealed partial class DataCleanup(string game, DateTime nowUtc, CancellationToken token)
 {
-    public const int KeepNewest = 20;
-    public static readonly TimeSpan MaxAge = TimeSpan.FromDays(30);
-    public sealed record Result(int Sessions, int Logs, int Installers, long Bytes);
+    internal const int KeepNewest = 5, KeepDays = 7;
+    internal sealed record Result(int Sessions, int Logs, int Downloads, long Bytes);
+    private int sessions, logs, downloads;
+    private long bytes;
+    private string Package => Path.Combine(game, "GRIDAutosportVR");
+    private static readonly object Gate = new();
+    private static int paused;
 
-    public static Result Run(DateTime nowUtc, string currentVersion)
+    // Drain any short final disposition before starting a supervisor, recovery or a download.
+    // The launcher must never lose a race for the session mutex to its own cleanup task.
+    internal sealed class Pause : IDisposable
     {
-        var data = LauncherSettings.DataDirectory;
-        int sessions = 0, logs = 0, installers = 0;
-        long bytes = 0;
-        foreach (var folder in Old(Entries(Path.Combine(data, "sessions"), directories: true), nowUtc))
-        {
-            if (Directory.EnumerateFiles(folder.FullName).Any(f => f.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".bin", StringComparison.OrdinalIgnoreCase)))
-                continue;
-            var size = Size((DirectoryInfo)folder);
-            if (Remove(() => ((DirectoryInfo)folder).Delete(true))) { ++sessions; bytes += size; }
-        }
-        foreach (var file in Old(Entries(Installation.LogDirectory, directories: false), nowUtc))
-        {
-            var size = ((FileInfo)file).Length;
-            if (Remove(file.Delete)) { ++logs; bytes += size; }
-        }
-        var current = ReleaseVersion.Parse(currentVersion);
-        foreach (FileInfo file in Entries(Updates.DownloadFolder, directories: false))
-        {
-            var name = file.Name;
-            var installed = name.StartsWith("GRIDAutosportVR-", StringComparison.OrdinalIgnoreCase) && name.EndsWith("-Setup.exe", StringComparison.OrdinalIgnoreCase) &&
-                current is not null && ReleaseVersion.Parse(name["GRIDAutosportVR-".Length..^"-Setup.exe".Length]) is { } version && version.CompareTo(current) <= 0;
-            var abandoned = name.EndsWith(".part", StringComparison.OrdinalIgnoreCase) && nowUtc - file.LastWriteTimeUtc > TimeSpan.FromDays(1);
-            if (!installed && !abandoned) continue;
-            var size = file.Length;
-            if (Remove(file.Delete)) { ++installers; bytes += size; }
-        }
-        return new(sessions, logs, installers, bytes);
+        public Pause() { lock (Gate) ++paused; }
+        public void Dispose() { lock (Gate) --paused; }
     }
 
-    // The entries past the newest KeepNewest that are older than MaxAge.
-    private static IEnumerable<FileSystemInfo> Old(IEnumerable<FileSystemInfo> entries, DateTime nowUtc) =>
-        entries.OrderByDescending(Written).Skip(KeepNewest).Where(e => nowUtc - Written(e) > MaxAge).ToList();
-
-    // A session folder's time is its newest file's.
-    private static DateTime Written(FileSystemInfo entry) => entry is DirectoryInfo folder
-        ? folder.EnumerateFileSystemInfos("*", SearchOption.AllDirectories).Select(e => e.LastWriteTimeUtc).Append(folder.LastWriteTimeUtc).Max()
-        : entry.LastWriteTimeUtc;
-
-    // Plain entries only: a linked folder or file is never followed or removed.
-    private static IEnumerable<FileSystemInfo> Entries(string folder, bool directories)
+    internal static async Task WhileOpen(string game, CancellationToken token)
     {
-        var info = new DirectoryInfo(folder);
-        if (!info.Exists || info.Attributes.HasFlag(FileAttributes.ReparsePoint)) return [];
         try
         {
-            return (directories ? info.EnumerateDirectories().Cast<FileSystemInfo>() : info.EnumerateFiles())
-                .Where(e => !e.Attributes.HasFlag(FileAttributes.ReparsePoint)).ToList();
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (BuildInfo.Built == "Development build" || string.IsNullOrEmpty(local) ||
+                !LauncherSettings.DataDirectory.Equals(Path.Combine(local, "GRIDAutosportVR"), StringComparison.OrdinalIgnoreCase) ||
+                !Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory).Equals(Path.Combine(game, "GRIDAutosportVR"), StringComparison.OrdinalIgnoreCase))
+                return;
+            while (!token.IsCancellationRequested)
+            {
+                var delay = TimeSpan.FromMinutes(1);
+                try { delay = new DataCleanup(game, DateTime.UtcNow, token).RunIfDue(); }
+                catch (Exception error) when (Unavailable(error)) { Debug.WriteLine("Cleanup deferred: " + error.Message); }
+                await Task.Delay(delay, token).ConfigureAwait(false);
+            }
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return []; }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception error) { Debug.WriteLine("Cleanup stopped: " + error.Message); }
     }
 
-    private static long Size(DirectoryInfo folder)
+    internal TimeSpan RunIfDue()
     {
-        try { return folder.EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return 0; }
+        var receipt = Path.Combine(LauncherSettings.DataDirectory, "data-cleanup-v1.json");
+        ProfileStore.NoLinks(receipt);
+        var remaining = File.GetLastWriteTimeUtc(receipt).AddDays(1) - nowUtc;
+        if (remaining > TimeSpan.Zero && remaining <= TimeSpan.FromDays(1)) return remaining;
+        var result = Run();
+        token.ThrowIfCancellationRequested();
+        ProfileStore.NoLinks(receipt);
+        LauncherSettings.WriteAtomically(receipt, JsonSerializer.Serialize(result));
+        return TimeSpan.FromDays(1);
     }
 
-    private static bool Remove(Action delete)
+    internal Result Run()
     {
-        try { delete(); return true; }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
+        ProfileStore.NoLinks(LauncherSettings.DataDirectory);
+        ProfileStore.NoLinks(Path.Combine(Package, "package.json"));
+        if (!File.Exists(Path.Combine(Package, "package.json")) || !File.Exists(Path.Combine(game, "GRIDAutosport.exe")))
+            throw new IOException("Missing game or launcher package.");
+        WhenIdle();
+        TryCandidate(CleanSessions);
+        TryCandidate(CleanProbeLogs);
+        TryCandidate(CleanDownloads);
+        return new(sessions, logs, downloads, bytes);
     }
+
+    private static bool Unavailable(Exception error) => error is IOException or UnauthorizedAccessException or
+        Win32Exception or InvalidDataException or JsonException or InvalidOperationException or ArgumentException or
+        KeyNotFoundException or FormatException;
+
+    // A locked, edited or unfamiliar file stays in place. Busy and cancelled passes get no daily receipt.
+    internal sealed class Busy : IOException;
+    private void TryCandidate(Action action)
+    {
+        token.ThrowIfCancellationRequested();
+        if (Volatile.Read(ref paused) != 0) throw new Busy();
+        try { action(); }
+        catch (Exception error) when (error is not Busy && Unavailable(error)) { Debug.WriteLine("Cleanup retained file: " + error.Message); }
+    }
+
+    private void WhenIdle(Action? commit = null)
+    {
+        lock (Gate)
+        {
+            token.ThrowIfCancellationRequested();
+            if (paused != 0) throw new Busy();
+            var processes = Process.GetProcesses();
+            try
+            {
+                if (processes.Any(p => p.Id != Environment.ProcessId &&
+                    (p.ProcessName.ToLowerInvariant() is "gridautosport" or "gridautosport_avx" or "gridautosportvr" or "autosportxrprobe" ||
+                     p.ProcessName.StartsWith("GRIDAutosportVR-", StringComparison.OrdinalIgnoreCase) &&
+                     p.ProcessName.Contains("Setup", StringComparison.OrdinalIgnoreCase)))) throw new Busy();
+            }
+            finally { foreach (var process in processes) process.Dispose(); }
+            using var mutex = new Mutex(false, Installation.SessionMutex);
+            try { if (!mutex.WaitOne(0)) throw new Busy(); } catch (AbandonedMutexException) { }
+            try
+            {
+                if (Path.Exists(Path.Combine(game, Installation.PlayLease)) || Path.Exists(Path.Combine(game, Installation.BenchmarkLease)) ||
+                    Path.Exists(Path.Combine(game, "gasxr.dll")) || Path.Exists(Path.Combine(game, "d3d11.dll"))) throw new Busy();
+                commit?.Invoke();
+            }
+            finally { mutex.ReleaseMutex(); }
+        }
+    }
+
+    // As in GRID2VR, check the resolved path, age and contents on the handle we delete.
+    // No reopening by name between verification and deletion. Keep witnesses read-only.
+    private static FileStream Open(string path, bool delete = false) => new(OpenHandle(path, delete), FileAccess.Read);
+
+    private static SafeFileHandle OpenHandle(string path, bool delete, bool directory = false)
+    {
+        ProfileStore.NoLinks(path);
+        if (path.Length < 3 || !char.IsAsciiLetter(path[0]) || path[1] != ':' || path[2] != '\\' ||
+            Path.GetFullPath(path) != path) throw new IOException("Noncanonical cleanup path.");
+        const uint read = 0x80000000, remove = 0x10000, openReparsePoint = 0x00200000, backupSemantics = 0x02000000;
+        var target = @"\\?\" + path;
+        // Keep the directory open against renames. Only an empty directory can be removed.
+        var share = directory ? FileShare.ReadWrite : delete ? FileShare.None : FileShare.Read;
+        var handle = CreateFileW(target, delete ? read | remove : read, (uint)share, IntPtr.Zero,
+            (uint)FileMode.Open, openReparsePoint | (directory ? backupSemantics : 0), IntPtr.Zero);
+        try
+        {
+            if (handle.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
+            var final = new StringBuilder(target.Length + 1);
+            var length = GetFinalPathNameByHandleW(handle, final, (uint)final.Capacity, 0);
+            var attributes = File.GetAttributes(handle);
+            if (length == 0 || length >= final.Capacity || !final.ToString().Equals(target, StringComparison.OrdinalIgnoreCase) ||
+                attributes.HasFlag(FileAttributes.ReparsePoint) || attributes.HasFlag(FileAttributes.Directory) != directory)
+                throw new IOException("Unexpected cleanup path.");
+            if (delete && attributes.HasFlag(FileAttributes.ReadOnly)) throw new IOException("Read-only cleanup file.");
+            return handle;
+        }
+        catch { handle.Dispose(); throw; }
+    }
+
+    private static void Delete(FileStream file) => Delete(file.SafeFileHandle);
+
+    private static void Delete(SafeFileHandle handle)
+    {
+        byte delete = 1;
+        const int fileDispositionInfo = 4;
+        if (!SetFileInformationByHandle(handle, fileDispositionInfo, ref delete, 1))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    private static extern SafeFileHandle CreateFileW(string path, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    private static extern uint GetFinalPathNameByHandleW(SafeFileHandle file, StringBuilder path, uint capacity, uint flags);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetFileInformationByHandle(SafeFileHandle file, int infoClass, ref byte info, uint size);
 }

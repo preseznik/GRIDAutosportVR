@@ -31,6 +31,20 @@ internal sealed record VrLaunchStatus(int SupervisorId, DateTime SupervisorStart
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
     }
 
+    // Never use a path from the status file. A new headset check can have no session yet.
+    internal static string? LastSessionId()
+    {
+        ProfileStore.NoLinks(StorePath);
+        if (!File.Exists(StorePath)) return null;
+        using var file = File.OpenRead(StorePath);
+        if (file.Length > 4096) throw new IOException("Oversized launch status.");
+        var id = JsonSerializer.Deserialize<VrLaunchStatus>(file)?.SessionId;
+        if (id is null) return null;
+        if (!Guid.TryParseExact(id, "N", out var guid) || guid.ToString("N") != id)
+            throw new IOException("Invalid session identifier.");
+        return id;
+    }
+
     // The status of the supervisor process with this id and start time, or null.
     internal static VrLaunchStatus? Read(int supervisorId, DateTime supervisorStartedUtc)
     {

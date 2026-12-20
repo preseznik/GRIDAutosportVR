@@ -157,6 +157,7 @@ internal sealed partial class MainForm : LauncherForm
     private LauncherWindow window = new();
     private Choices saved = new();
     private bool windowLoaded, testing, supervising, recovering;
+    private CancellationTokenSource? cleanupLifetime;
     // GRID2VR's launch progress window, fed by the supervisor's vr-launch.json (VrLaunchStatus).
     private LaunchProgressForm? launchProgress;
     private readonly System.Windows.Forms.Timer launchTimer = new() { Interval = 500 };
@@ -356,11 +357,17 @@ internal sealed partial class MainForm : LauncherForm
         Section(settings, "Diagnostics");
         Field(settings, "Diagnostic logging", diagnosticLogging);
         Field(settings, "Performance display", performanceDisplay);
-        settings.Controls.Add(TextLabel("Diagnostic logging adds detail to the session logs for troubleshooting: the frame rate and GPU usage each second, and this PC's graphics card, Windows version and OpenXR runtime. The performance display shows frames per second against the headset's rate and GPU usage in the headset, in a small panel below your view. Both apply to the next VR launch; Open logs shows the files."));
+        settings.Controls.Add(TextLabel("Diagnostic logging records frame rate and GPU usage each second, plus your graphics card, Windows version and OpenXR runtime. The performance display shows live readings below your view in VR. Both apply to the next VR launch."));
+        var history = Button("Log history", "LogHistory");
+        history.Click += (_, _) => OpenLogs(Installation.SessionDirectory);
+        settings.Controls.Add(history);
+        settings.Controls.Add(TextLabel($"Open logs shows the latest session. Log history shows all retained sessions. The launcher keeps the newest {DataCleanup.KeepNewest} sessions and everything from the last {DataCleanup.KeepDays} days. It deletes older sessions only after verifying recovery."));
         Section(settings, "Headset check");
         settings.Controls.Add(TextLabel("Check the 32-bit OpenXR runtime, or show a marker in each eye for up to 20 seconds. Connect your headset first."));
         var probeActions = new FlowLayoutPanel { Name = "HeadsetCheckActions", AutoSize = true, WrapContents = true, Margin = new Padding(0, 0, 0, 8) };
-        probeActions.Controls.AddRange([query, pattern]);
+        var probeLogs = Button("Headset logs", "HeadsetLogs");
+        probeLogs.Click += (_, _) => OpenLogs(Installation.LogDirectory);
+        probeActions.Controls.AddRange([query, pattern, probeLogs]);
         settings.Controls.Add(probeActions);
         if (probePath is null) settings.Controls.Add(TextLabel(@"Place AutosportXRProbe.exe in this package's probe folder to enable these checks."));
         Section(settings, "VR compatibility");
@@ -545,9 +552,16 @@ internal sealed partial class MainForm : LauncherForm
         LoadChoices();
         RefreshInstallation();
         Shown += async (_, _) => await RefreshCockpitTexturesAsync();
-        Shown += async (_, _) => { if (!SelfTesting) await CheckUpdatesAtStartup(); };
-        // Old session logs and installed update downloads (DataCleanup.cs), in the background.
-        Shown += (_, _) => { if (!SelfTesting) _ = Task.Run(() => DataCleanup.Run(DateTime.UtcNow, BuildInfo.Version)); };
+        Disposed += (_, _) => { cleanupLifetime?.Cancel(); cleanupLifetime?.Dispose(); cleanupLifetime = null; };
+        Shown += async (_, _) =>
+        {
+            if (SelfTesting) return;
+            cleanupLifetime = new();
+            var token = cleanupLifetime.Token;
+            await CheckUpdatesAtStartup();
+            if (!token.IsCancellationRequested && gameFolder is { } folder)
+                _ = Task.Run(() => DataCleanup.WhileOpen(folder, token), token);
+        };
     }
 
     private Choices Current => WithDesktopGraphics(WithDifficulty(new(hudFollow.Checked, modernInterface.Checked, renderScale.Value, recenterKey, recenterModifiers, keepHorizonLevel.Checked,
@@ -889,6 +903,7 @@ internal sealed partial class MainForm : LauncherForm
             notice.Text = Installation.FolderProblem(dialog.SelectedPath);
             return;
         }
+        cleanupLifetime?.Cancel();
         gameFolder = dialog.SelectedPath;
         notice.Text = Installation.UntestedNotice(gameFolder) ?? "Game folder selected.";
         RefreshInstallation();
@@ -942,6 +957,7 @@ internal sealed partial class MainForm : LauncherForm
     private async Task RunVrAsync(bool desktop = false)
     {
         if (supervising || testing || gameFolder is null || !CheckDrivingDevices() || !SaveChoices(false)) return;
+        using var pause = new DataCleanup.Pause();
         if (!desktop && Current.NewCockpitTextures && CockpitTexturePack.Current is not null && !await EnsureCockpitTexturesAsync()) return;
         supervising = true;
         desktopSession = desktop;
@@ -1115,6 +1131,7 @@ internal sealed partial class MainForm : LauncherForm
     private void RunDesktop()
     {
         if (!SaveChoices(false)) return;
+        using var pause = new DataCleanup.Pause();
         try
         {
             Process.Start(Installation.DesktopStartInfo(gameFolder))?.Dispose();
@@ -1127,6 +1144,7 @@ internal sealed partial class MainForm : LauncherForm
     private async Task RecoverAsync()
     {
         if (gameFolder is null) return;
+        using var pause = new DataCleanup.Pause();
         recovering = true;
         EnableActions();
         try
@@ -1148,12 +1166,14 @@ internal sealed partial class MainForm : LauncherForm
         }
     }
 
-    private void OpenLogs()
+    private void OpenLogs(string? folder = null)
     {
         try
         {
-            Directory.CreateDirectory(Installation.LogDirectory);
-            Process.Start(new ProcessStartInfo(Installation.LogDirectory) { UseShellExecute = true })?.Dispose();
+            folder ??= Installation.LatestLogs();
+            ProfileStore.NoLinks(folder);
+            Directory.CreateDirectory(folder);
+            Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true })?.Dispose();
         }
         catch (Exception error) { notice.Text = error.Message; }
     }
@@ -1361,7 +1381,7 @@ internal sealed partial class MainForm : LauncherForm
         tips.SetToolTip(save, "Keep your launcher choices without launching.");
         tips.SetToolTip(recover, "Remove the VR files left by an interrupted session and restore the original game executable.");
         tips.SetToolTip(end, "Close this session's game (as its close button does) and restore the original game files. In Practice and Race, the game's pause menu also has Quit.");
-        tips.SetToolTip(logs, "Open the folder with VR session and headset-check logs to attach to a report.");
+        tips.SetToolTip(logs, "Open the latest session folder, or the headset logs if no session is available.");
         tips.SetToolTip(refreshHeadset, "Read the connected headset''s recommended resolution through the 32-bit OpenXR runtime.");
         tips.SetToolTip(launchMode, "Normal opens the game's menus. Practice starts the selected car and track on your own. Race adds computer-controlled opponents. Practice and Race apply to Launch VR and Launch.");
         tips.SetToolTip(car, "Your car for Practice or Race. The discipline after the name groups Same discipline opponents.");

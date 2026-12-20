@@ -1,0 +1,22 @@
+[
+  {"version": "0.1.0", "size": 36371512, "sha256": "f14658b62430ee0d6e8ebb996f8221788f3ee061f8dc5ed5fd9e89f0e56c82ca", "experimental": false},
+  {"version": "0.1.1", "size": 36397140, "sha256": "00555c2d9a1310c8656012e3d1f7fd2f265e0bf8a0cbbe515ec093d44a34d6da", "experimental": false},
+  {"version": "0.2.0", "size": 36428123, "sha256": "79e3c69fe89624db2d7f4ac6181b351612bd81a52ff6f586b8670d07c39bc685", "experimental": false},
+  {"version": "0.2.1", "size": 36445312, "sha256": "e206cfba63ef457ec2f907661751b2b03d6432bafc0aa80602a53617a838e1e6", "experimental": false},
+  {"version": "0.2.2", "size": 36444290, "sha256": "b64377b411f51ac6252a6ad9bf571637701bd995a32eb74ecd718783bb13bcab", "experimental": false},
+  {"version": "0.2.3", "size": 36510036, "sha256": "951151b190c23cb43bd7620c0ab6ebbedb051c03b9a8649713d7b3387c97cc67", "experimental": false},
+  {"version": "0.2.4", "size": 36511960, "sha256": "06a9565e1bc49310462f799befc28eed04c63f0d9f99d45c830f29c17f040f8c", "experimental": false},
+  {"version": "0.2.5", "size": 36533889, "sha256": "2251a6afb04b8fe2bae9712d271f05174dd18a15797331526676af5c460a1961", "experimental": false},
+  {"version": "0.2.6", "size": 40995221, "sha256": "0eb4e59e8b6d319eb44cb795dd84024067e9fee7c1b25c44edc27f8651e16e5a", "experimental": false},
+  {"version": "0.2.7", "size": 40994457, "sha256": "eaa1534c784d98b67a233215d7ec189ce7e54362c1e33670a00f215d20472b1a", "experimental": false},
+  {"version": "0.2.8", "size": 40993681, "sha256": "3ec81e606e092239723db7b5c169e51bedd29a892a835db83d72e4d1c8c08a58", "experimental": false},
+  {"version": "0.2.9", "size": 41013377, "sha256": "a12ad8eabc56cac3242ecf15d17e7dc4e5d49e2406e864a76abfae59999af461", "experimental": false},
+  {"version": "0.2.10", "size": 41011649, "sha256": "f84fab93b0af760591938df568e64c20cba03c8389db3ad217dbf7b4d3360088", "experimental": false},
+  {"version": "0.2.11", "size": 41022545, "sha256": "951d10c0436e23e0ba8222dfeaac6d66ca8013e49e5fd418ae02f6495b47ce84", "experimental": false},
+  {"version": "0.2.12", "size": 41037215, "sha256": "1e9e06fc3f60b7463fa2a4d888cd42af4f719d7cf8b214e42625d246b3338ac3", "experimental": false},
+  {"version": "0.2.13", "size": 41029021, "sha256": "460fe52c83a4f3e626b28a6021c79624db5669a74e7143944228b44b35906961", "experimental": false},
+  {"version": "0.2.14", "size": 41043095, "sha256": "7b9baec0c2ab8493d84168f739168d86a0896616ee4d79b01d47cb651574b034", "experimental": false},
+  {"version": "0.2.15", "size": 41035485, "sha256": "17ed8958eca71d79417a88d637e2ddb1a147d36afce7bd297cd895b2842506ff", "experimental": false},
+  {"version": "0.2.16", "size": 41035882, "sha256": "2607ddbe4d7d82ea9bae9cbba790caa7e732e489ac63663f1c0212f3db625e2a", "experimental": false},
+  {"version": "0.2.17", "size": 41042739, "sha256": "f0a1fb332562aa42511f02f558fb61c3729b8ec5bd3fd764967c8d4249b47f10", "experimental": true}
+]

@@ -16,6 +16,18 @@ internal static class Installation
     internal const string SessionMutex = @"Local\GRIDAutosportVR-255220";
 
     public static string LogDirectory => Path.Combine(LauncherSettings.DataDirectory, "logs");
+    public static string SessionDirectory => Path.Combine(LauncherSettings.DataDirectory, "sessions");
+
+    public static string LatestLogs()
+    {
+        if (VrLaunchStatus.LastSessionId() is { } id)
+        {
+            var session = Path.Combine(SessionDirectory, id);
+            ProfileStore.NoLinks(session);
+            if (Directory.Exists(session)) return session;
+        }
+        return LogDirectory;
+    }
 
     // A usable installation: the Steam version, matched to its library manifest (Steam opens the
     // registered application), or the 2014 GRIDAutosport.exe or a modified copy of either supported

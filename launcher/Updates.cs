@@ -108,6 +108,16 @@ internal sealed class Updates(HttpClient http)
             foreach (var item in rows.EnumerateArray())
             {
                 var release = ReadRelease(item, experimental);
+                // Stable checks can also identify old Experimental downloads. A malformed
+                // release on the filtered channel must not interrupt the update check.
+                try
+                {
+                    var observed = release ?? (!experimental ? ReadRelease(item, true) : null);
+                    if (observed?.Installer is not null)
+                        DataCleanup.Remember(observed, item.GetProperty("prerelease").GetBoolean() || observed.Version.Pre.Length != 0);
+                }
+                catch (Exception error) when (error is IOException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+                { Debug.WriteLine("Skipped optional installer metadata: " + error.Message); }
                 if (release is not null && (allowOlder || release.Version.CompareTo(current) > 0) && (newest is null || release.Version.CompareTo(newest.Version) > 0)) newest = release;
             }
             if (rows.GetArrayLength() < 100) return newest;
@@ -305,6 +315,7 @@ internal sealed class UpdatesPanel : UserControl
     private async Task Download()
     {
         if (operation is not null || release?.Installer is not { } asset || !sessionIdle) return;
+        using var pause = new DataCleanup.Pause(); // Includes the handoff to Setup.
         operation = new(); Enable(); progress.Value = 0; progress.Visible = cancel.Visible = true; status.Text = "Downloading " + release.Tag + "…";
         try
         {

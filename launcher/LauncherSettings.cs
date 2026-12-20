@@ -483,7 +483,7 @@ internal static class LauncherSettings
         WriteAtomically(WindowPath, JsonSerializer.Serialize(value, Indented));
     }
 
-    private static void WriteAtomically(string fileName, string text)
+    internal static void WriteAtomically(string fileName, string text)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(fileName)!);
         var temporary = fileName + "." + Guid.NewGuid().ToString("N") + ".tmp";

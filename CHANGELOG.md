@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.18
+
+- **Automatic cleanup.** The launcher keeps all sessions and headset logs from the last 7 days and at least the newest 5 of each. It deletes older sessions without creating ZIPs once it verifies that the game files were restored. Recovery backups, saves and settings stay untouched.
+- **Update downloads.** The launcher removes verified installers over 24 hours old once the same or a newer version is installed. It also clears abandoned update downloads after 24 hours.
+- **Easier access to logs.** **Open logs** opens your latest session. In **Advanced → Settings**, use **Diagnostics → Log history** for older sessions or **Headset check → Headset logs** for OpenXR checks.
+
 ## 0.2.17
 
 - **D-BOX motion rigs move again.** 0.2.16's engine and braking rumble took over the game's motion output for every launcher session, so a D-BOX rig stopped moving when the game was started from the launcher. With D-BOX's software installed, the launcher now leaves that output as it is. Engine and braking rumble are then off, and the session log says why. Controller rumble strength still works. Not yet tried with a D-BOX rig.
