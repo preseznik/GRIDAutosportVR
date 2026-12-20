@@ -657,6 +657,15 @@ internal static class SelfTests
         Check(Installation.VrLaunchProblem(game, bridge, bridge) is null, Installation.VrLaunchProblem(game, bridge, bridge) ?? "");
         var desktop = Installation.DesktopStartInfo(game);
         Check(desktop.FileName == target && desktop.ArgumentList.Count == 0, "a modified Steam copy outside Steam starts directly");
+        var registered = FakeGame("modified-library");
+        var registeredExe = Path.Combine(registered, GameBuilds.Steam.Executable);
+        File.Copy(target, registeredExe);
+        Check(Installation.Build(registered) == build && Installation.VrLaunchProblem(registered, bridge, bridge) is null,
+              "a Steam manifest must not change how a modified copy starts in VR");
+        var registeredDesktop = Installation.DesktopStartInfo(registered);
+        Check(registeredDesktop.FileName == registeredExe && registeredDesktop.ArgumentList.Count == 0,
+              "a modified Steam copy inside a registered library starts directly on desktop");
+        Directory.Delete(Path.Combine(LauncherSettings.DataDirectory, "modified-library"), true);
         const string id = "0123456789abcdeffedcba98765432aa";
         VrPlaySession.Stage(game, proxy, id, build: build);
         var lease = File.ReadAllText(Path.Combine(game, Installation.PlayLease));
@@ -761,6 +770,10 @@ internal static class SelfTests
 
         var game = FakeGame("stage-library");
         File.Copy(Path.Combine(real, "GRIDAutosport_avx.exe"), Path.Combine(game, "GRIDAutosport_avx.exe"));
+        Check(Installation.Build(game) == GameBuilds.Steam, "the stock AVX executable still starts through Steam");
+        var desktop = Installation.DesktopStartInfo(game);
+        Check(desktop.FileName == "steam://rungameid/" + Installation.AppId ||
+              desktop.ArgumentList.SequenceEqual(["-applaunch", Installation.AppId]), "stock desktop launch uses the Steam app ID");
         Directory.CreateDirectory(Path.Combine(game, "system"));
         File.WriteAllBytes(Path.Combine(game, "system", "flow.bin"), stockFlow);
         var bridge = Path.Combine(LauncherSettings.DataDirectory, "bridge-test.dll");

@@ -35,14 +35,13 @@ internal static class GameBuilds
     public static readonly GameBuild[] All = [Steam, Classic2014];
     private const string ModifiedSuffix = "-modified";
 
-    // Leases written before builds were recorded are Steam sessions. A modified copy's lease names
-    // its executable's hash at staging (executableHash); recovery starts nothing, so the copy it
-    // gets is the one Detect finds outside Steam.
+    // Leases written before builds were recorded are Steam sessions. A modified copy's lease
+    // records its executable's hash at staging (executableHash).
     public static GameBuild ById(string? id, string? executableHash = null)
     {
         if (id is not null && id.EndsWith(ModifiedSuffix, StringComparison.Ordinal) && executableHash is not null &&
             All.FirstOrDefault(b => b.Id + ModifiedSuffix == id) is { } supported)
-            return ModifiedCopy(supported, executableHash, throughSteam: false);
+            return ModifiedCopy(supported, executableHash);
         return All.FirstOrDefault(b => b.Id == id) ?? Steam;
     }
 
@@ -50,9 +49,8 @@ internal static class GameBuilds
     // that, a modified copy of one: its file differs (a patched or repackaged executable) but its PE
     // header has the supported build's link time and image size, which is how the VR renderer
     // recognises the build; the renderer still checks the code at every place it hooks before it
-    // changes anything. steamGame: the folder is Steam's installation (Installation.SteamGame), so
-    // a modified Steam executable still starts through Steam.
-    public static GameBuild? Detect(string? folder, bool steamGame = false)
+    // changes anything.
+    public static GameBuild? Detect(string? folder)
     {
         if (string.IsNullOrWhiteSpace(folder)) return null;
         foreach (var build in All)
@@ -64,16 +62,16 @@ internal static class GameBuilds
         {
             var path = Path.Combine(folder, build.Executable);
             if (PeHeader(path) is var (stamp, size) && stamp == build.PeTimestamp && size == build.PeImageSize && CachedHash(path) is { } hash)
-                return ModifiedCopy(build, hash, build.ThroughSteam && steamGame);
+                return ModifiedCopy(build, hash);
         }
         return null;
     }
 
-    // The copy runs unchanged with the renderer as the game folder's d3d11.dll, as the 2014 build does.
-    private static GameBuild ModifiedCopy(GameBuild supported, string hash, bool throughSteam) => supported with
+    // Modified executables always start directly, even in a registered Steam library.
+    private static GameBuild ModifiedCopy(GameBuild supported, string hash) => supported with
     {
         Id = supported.Id + ModifiedSuffix, Label = "modified copy of the " + supported.Label, StockSha256 = hash, VrSha256 = "",
-        ThroughSteam = throughSteam, BridgeFile = "d3d11.dll", RendererFile = @"2014\d3d11.dll", Modified = true,
+        ThroughSteam = false, BridgeFile = "d3d11.dll", RendererFile = @"2014\d3d11.dll", Modified = true,
     };
 
     // The executable's PE link time and image size, or null when it is not a 32-bit PE file.

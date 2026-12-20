@@ -377,7 +377,7 @@ internal static partial class VrPlaySession
                 }
                 if (!desktop && layers is { Count: > 0 })
                     Record(id, "OpenXR layers disabled for this session: " + string.Join(", ", layers.Select(layer => layer.LayerName + " (" + layer.DisableVariable + ")")) + ".");
-                // The Steam build starts through Steam (-applaunch); the 2014 build starts directly.
+                // Only the stock Steam build uses -applaunch and the Steam app ID.
                 var start = build.ThroughSteam
                     ? new ProcessStartInfo(client!) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(client) }
                     : new ProcessStartInfo(Path.Combine(folder, build.Executable)) { UseShellExecute = false, WorkingDirectory = folder };

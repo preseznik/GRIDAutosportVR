@@ -4,12 +4,14 @@ Play GRID Autosport in native stereo VR with head tracking.
 
 ## Get started
 
-You need **Windows 10/11 (64-bit)**, GRID Autosport: the **Steam** version, or the 2014 `GRIDAutosport.exe` (version 1.0.103.1840, in any folder; the launcher starts it directly instead of through Steam and leaves the executable unchanged). A modified copy of either executable (a changed file of the same build) is accepted too and started the same way, but it is not tested: the launcher says so, and VR may not start; and a headset connected through a **32-bit OpenXR runtime** such as Virtual Desktop (VDXR).
+You need **Windows 10/11 (64-bit)**, GRID Autosport and a headset connected through a **32-bit OpenXR runtime** such as Virtual Desktop (VDXR).
 
-1. Download `GRIDAutosportVR-<version>-Setup.exe` from [Releases](https://github.com/preseznik/GRIDAutosportVR/releases). Close GRID Autosport, run the installer and keep (or choose) your GRID Autosport Steam folder.
+The launcher starts the unmodified **Steam** version through Steam. It starts the 2014 `GRIDAutosport.exe` (version 1.0.103.1840) and recognized modified copies of either build directly from any folder, including a Steam library. Modified copies are untested and may fail to start in VR.
+
+1. Download `GRIDAutosportVR-<version>-Setup.exe` from [Releases](https://github.com/preseznik/GRIDAutosportVR/releases). Close GRID Autosport, run the installer and choose your GRID Autosport folder.
 2. Open **GRID Autosport VR** from the Start menu.
 3. A new installation opens in the **Simple** view: one Quick start page with the essentials. **Advanced** (beside **?**) shows every option; switching views never changes a setting. Choose a **Launch mode** (under **Launcher → Session** in Advanced): **Normal** opens the game's menus; **Practice** puts your chosen car on your chosen track; **Race** adds 1–11 AI opponents. Practice and Race also work without a headset: **Launch** starts them on the desktop.
-4. Connect your headset, then click **Launch VR**. The launcher checks the headset, adds its VR files and starts the game through Steam. A small progress window shows each step until VR is running, or why VR could not start.
+4. Connect your headset, then click **Launch VR**. The launcher checks the headset, adds its VR files and starts the game. A small progress window shows each step until VR is running, or why VR could not start.
 5. Finish with **Quit** in the game. The launcher restores the original game files. After an interrupted session, click **Restore original files**.
 
 The portable ZIP works the same way: extract it into your GRID Autosport folder and run `GRIDAutosportVR\GRIDAutosportVR.exe`.

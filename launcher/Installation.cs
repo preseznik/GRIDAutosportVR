@@ -38,9 +38,8 @@ internal static class Installation
         return SteamGame(folder) || GameBuilds.Detect(folder) is { ThroughSteam: false };
     }
 
-    // The game build in a folder; a modified Steam executable in Steam's installation still starts through Steam.
     public static GameBuild? Build(string? folder) =>
-        string.IsNullOrWhiteSpace(folder) || !Path.IsPathFullyQualified(folder) ? null : GameBuilds.Detect(folder, SteamGame(folder));
+        string.IsNullOrWhiteSpace(folder) || !Path.IsPathFullyQualified(folder) ? null : GameBuilds.Detect(folder);
 
     // Shown while such a folder is selected (MainForm), and kept in the session log.
     public static string? UntestedNotice(string? folder) => Build(folder) is { Modified: true } build

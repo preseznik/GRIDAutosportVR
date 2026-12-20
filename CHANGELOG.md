@@ -2,6 +2,7 @@
 
 ## 0.2.18
 
+- **Modified game executables.** The launcher now starts recognized modified copies directly, even inside a Steam library. The unmodified Steam version still starts through Steam.
 - **Automatic cleanup.** The launcher keeps all sessions and headset logs from the last 7 days and at least the newest 5 of each. It deletes older sessions without creating ZIPs once it verifies that the game files were restored. Recovery backups, saves and settings stay untouched.
 - **Update downloads.** The launcher removes verified installers over 24 hours old once the same or a newer version is installed. It also clears abandoned update downloads after 24 hours.
 - **Easier access to logs.** **Open logs** opens your latest session. In **Advanced → Settings**, use **Diagnostics → Log history** for older sessions or **Headset check → Headset logs** for OpenXR checks.
