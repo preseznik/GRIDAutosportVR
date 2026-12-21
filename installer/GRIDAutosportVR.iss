@@ -48,7 +48,7 @@ WizardSelectDir=Browse GRID Autosport Installation
 SelectDirDesc=Keep the detected folder or choose a different GRID Autosport installation.
 SelectDirBrowseLabel=Click Next to use this folder, or Browse to choose another installation.
 BrowseDialogTitle=Browse GRID Autosport Installation
-BrowseDialogLabel=Select the GRID Autosport Steam folder containing GRIDAutosport.exe.
+BrowseDialogLabel=Select the GRID Autosport folder containing GRIDAutosport.exe.
 
 [Files]
 Source: "{#Stage}\GRIDAutosportVR.exe"; DestDir: "{app}\GRIDAutosportVR"; Flags: ignoreversion
@@ -83,7 +83,7 @@ begin
   ExplicitDirectory := False;
   for I := 1 to ParamCount do
     if CompareText(Copy(ParamStr(I), 1, 5), '/DIR=') = 0 then ExplicitDirectory := True;
-  WizardForm.SelectDirLabel.Caption := 'Select the existing GRID Autosport Steam folder containing GRIDAutosport.exe. No game files or saves are included.';
+  WizardForm.SelectDirLabel.Caption := 'Select the existing GRID Autosport folder containing GRIDAutosport.exe. No game files or saves are included.';
   ExtractTemporaryFile('GRIDAutosportVR.exe');
   if Exec(ExpandConstant('{tmp}\GRIDAutosportVR.exe'), '--discover "' + ExpandConstant('{tmp}\game-path.txt') + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) then
     if LoadStringFromFile(ExpandConstant('{tmp}\game-path.txt'), Discovered) then
@@ -105,7 +105,7 @@ begin
     Result := 'Close GRID Autosport and its VR session before installing.';
     exit;
   end;
-  // Checks the Steam installation; refuses while the game runs or a VR session's files are staged.
+  // Check the game folder and refuse while the game runs or a VR session's files are staged.
   if not Exec(ExpandConstant('{tmp}\GRIDAutosportVR.exe'), '--check-install --game "' + WizardDirValue() + '" --error-log "' + ExpandConstant('{tmp}\install-error.txt') + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
   begin
     Result := 'Game-folder check failed. No files were installed.';

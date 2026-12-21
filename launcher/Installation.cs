@@ -29,30 +29,46 @@ internal static class Installation
         return LogDirectory;
     }
 
-    // A usable installation: the Steam version, matched to its library manifest (Steam opens the
-    // registered application), or the 2014 GRIDAutosport.exe or a modified copy of either supported
-    // executable in any folder (GameBuilds).
+    // Keep Steam installations selectable for repair. Other folders need a supported direct launch.
     public static bool GameExists(string? folder)
     {
         if (string.IsNullOrWhiteSpace(folder) || !Path.IsPathFullyQualified(folder)) return false;
-        return SteamGame(folder) || GameBuilds.Detect(folder) is { ThroughSteam: false };
+        return SteamGame(folder) || Build(folder) is { ThroughSteam: false };
     }
 
-    public static GameBuild? Build(string? folder) =>
-        string.IsNullOrWhiteSpace(folder) || !Path.IsPathFullyQualified(folder) ? null : GameBuilds.Detect(folder);
+    public static GameBuild? Build(string? folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder) || !Path.IsPathFullyQualified(folder)) return null;
+        var build = GameBuilds.Detect(folder);
+        // Only the original AVX file can switch routes. A staged VR executable still needs recovery.
+        if (build != GameBuilds.Steam || GameBuilds.CachedHash(Path.Combine(folder, build.Executable)) != build.StockSha256)
+            return build;
+        return RegisteredSteamGame(folder) ? build : GameBuilds.DirectSteam;
+    }
+
+    // Steam starts its registered copy by app ID. A copied manifest alone cannot identify that copy.
+    private static bool RegisteredSteamGame(string folder)
+    {
+        if (!SteamGame(folder)) return false;
+        var steamapps = new DirectoryInfo(folder).Parent!.Parent!.FullName;
+        return SteamLibrary.SteamLibraries().Any(root => Path.IsPathFullyQualified(root) &&
+            string.Equals(Path.GetFullPath(Path.Combine(root, "steamapps")), steamapps, StringComparison.OrdinalIgnoreCase));
+    }
 
     // Shown while such a folder is selected (MainForm), and kept in the session log.
-    public static string? UntestedNotice(string? folder) => Build(folder) is { Modified: true } build
-        ? "This GRID Autosport is a " + build.Label + " (" + build.Executable + " differs from the supported file). It was not tested: VR may not start or may misbehave."
-        : null;
+    public static string? UntestedNotice(string? folder) => Build(folder) switch
+    {
+        { Modified: true } build => "This GRID Autosport is a " + build.Label + " (" + build.Executable + " differs from the supported file). It was not tested: VR may not start or may misbehave.",
+        var build when build == GameBuilds.DirectSteam => "The launcher will start GRIDAutosport_avx.exe directly from this folder. The game itself may still require Steam.",
+        _ => null,
+    };
 
     private static bool SteamGame(string folder) =>
         File.Exists(Path.Combine(folder, "GRIDAutosport.exe")) && NotSteamInstallation(folder) is null;
 
     // Why a folder is not the one Steam installed the game in, or null when it is: a folder of a
     // library's steamapps\common named as that library's appmanifest_255220.acf says (installdir).
-    // The Steam version starts through Steam, which runs only the copy it installed. Reason says
-    // which check failed; Fix, what to do when Steam has no copy elsewhere (FolderProblem).
+    // For unrecognized files, FolderProblem can point the player to a Steam installation.
     private static (string Reason, string Fix)? NotSteamInstallation(string folder)
     {
         const string Reinstall = "Steam finds the files and checks them instead of downloading the game again.";
@@ -61,7 +77,7 @@ internal static class Installation
             var game = new DirectoryInfo(folder);
             var common = game.Parent;
             if (common is null || !string.Equals(common.Name, "common", StringComparison.OrdinalIgnoreCase) || common.Parent is null)
-                return ("This folder is not in a Steam library, and the Steam version of GRID Autosport only starts from the folder Steam installed it in.",
+                return ("This folder is not in a Steam library and has no supported executable for direct launch.",
                         "Move the folder to steamapps\\common\\GRID Autosport in one of your Steam libraries, then install GRID Autosport in Steam to that library: " + Reinstall);
             var steamapps = common.Parent.FullName;
             var manifest = Path.Combine(steamapps, "appmanifest_" + AppId + ".acf");
@@ -133,7 +149,7 @@ internal static class Installation
 
     public static ProcessStartInfo DesktopStartInfo(string? folder)
     {
-        if (!GameExists(folder)) throw new IOException("Select the Steam installation of GRID Autosport.");
+        if (!GameExists(folder)) throw new IOException("Select your GRID Autosport installation.");
         if (Build(folder) is { ThroughSteam: false } direct)
         {
             var start = new ProcessStartInfo(Path.Combine(folder!, direct.Executable)) { UseShellExecute = false, WorkingDirectory = folder };
@@ -171,7 +187,7 @@ internal static class Installation
     // desktop: a desktop Practice / Race session, which needs no OpenXR probe.
     public static string? VrLaunchProblem(string? folder, string? probe, string? renderer, bool desktop = false)
     {
-        if (!GameExists(folder)) return folder is null ? "Choose your GRID Autosport Steam folder in Settings." : FolderProblem(folder);
+        if (!GameExists(folder)) return folder is null ? "Choose your GRID Autosport folder in Settings." : FolderProblem(folder);
         if (!File.Exists(renderer)) return @"The launcher package is missing renderer\gasxr.dll.";
         if (!desktop && !File.Exists(probe)) return "The launcher package is missing the 32-bit OpenXR probe.";
         var build = Build(folder);

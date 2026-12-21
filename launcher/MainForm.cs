@@ -3,7 +3,7 @@ using System.Diagnostics;
 namespace GRIDAutosportVR;
 
 // GRID2VR's launcher layout (header, status, tabs of collapsible sections, notice, footer) with
-// the Autosport actions: Steam game folder, normal VR play through the bridge, runtime checks.
+// the Autosport actions: game folder, normal VR play through the bridge, runtime checks.
 internal sealed partial class MainForm : LauncherForm
 {
     private const string HudHelp = "Follow view off keeps the race HUD in place ahead of your seated position. On moves it with your head, as the game's own HUD does. Loading screens stay in place in both modes. Applies to the next VR launch.";
@@ -11,7 +11,7 @@ internal sealed partial class MainForm : LauncherForm
     private readonly string? probePath, rendererPath;
     private readonly SelectableStatusText state = new() { Name = "SessionStatus", AccessibleName = "Session status" },
         notice = new() { Name = "SessionNotice", AccessibleName = "Session message" };
-    private readonly TextBox gamePath = new() { Name = "GameFolder", ReadOnly = true, Dock = DockStyle.Fill, AccessibleName = "Steam game folder" };
+    private readonly TextBox gamePath = new() { Name = "GameFolder", ReadOnly = true, Dock = DockStyle.Fill, AccessibleName = "Game folder" };
     private readonly Button browse = Button("Choose game folder…", "BrowseGame"), query = Button("Check runtime", "CheckRuntime"),
         pattern = Button("Show eye markers", "EyeMarkers"), defaults = Button("Restore defaults", "LauncherDefaults");
     private readonly CheckBox hudFollow = new() { Name = "HudFollowView", AccessibleName = "HUD follows view", AccessibleDescription = HudHelp, Text = "On", AutoSize = true };
@@ -211,7 +211,7 @@ internal sealed partial class MainForm : LauncherForm
         sessionSummary.Name = "SessionSummary"; sessionSummary.Tag = "hint";
         launcher.Controls.Add(sessionSummary);
         launcher.Controls.Add(TextLabel("Normal opens the game's own menus, where you choose cars and events. Practice starts the selected car and track on your own; Race adds 1–11 computer-controlled opponents. Practice and Race apply to Launch VR and to Launch on the desktop. Pause with the game's pause button (Esc, or Start on a controller) to restart or quit; Quit closes the game, and the launcher restores the original files."));
-        launcher.Controls.Add(TextLabel("Launch VR starts GRID Autosport through Steam with the VR renderer. The startup videos, loading screens and menus appear on a screen in front of your seat; races are in stereo with head tracking. Finish with Quit in the game: the launcher then restores the original game files. After an interrupted session, choose Restore original files."));
+        launcher.Controls.Add(TextLabel("Launch VR starts GRID Autosport with the VR renderer. The startup videos, loading screens and menus appear on a screen in front of your seat. Races are in stereo with head tracking. Choose Quit in the game to let the launcher restore the original files. After an interrupted session, choose Restore original files."));
         launcher = launcherColumns.Second;
         Section(launcher, "Before you launch");
         launcher.Controls.Add(TextLabel("Connect your headset to its 32-bit OpenXR runtime, for example Virtual Desktop, before Launch VR. The launcher checks the runtime first and stops if no headset answers."));
@@ -344,7 +344,7 @@ internal sealed partial class MainForm : LauncherForm
         Section(settings, "Paths and runtime");
         Field(settings, "Game folder", gamePath);
         settings.Controls.Add(browse);
-        settings.Controls.Add(TextLabel("Uses your GRID Autosport installation: the Steam version, or GRIDAutosport.exe 1.0.103.1840 from 2014 in any folder. A modified copy of either executable is accepted too, untested. The VR files are added only for a VR session and removed when it ends."));
+        settings.Controls.Add(TextLabel("The unmodified Steam version starts through Steam in its registered folder and directly elsewhere. The 2014 GRIDAutosport.exe 1.0.103.1840 and recognized modified copies start directly in any folder. Modified copies are untested."));
         runtime.Items.AddRange(OpenXrRuntimes.Choices.Cast<object>().ToArray());
         runtime.SelectedItem = OpenXrRuntimes.Default;
         runtime.FormattingEnabled = true;
@@ -829,7 +829,7 @@ internal sealed partial class MainForm : LauncherForm
         desktop.AccessibleDescription = desktopProblem ?? (Current.LaunchMode == "Normal" ? "Start the unmodified game on the desktop." : $"Start the {Current.LaunchMode} session on the desktop.");
         var problem = recoveryError ?? Installation.VrLaunchProblem(gameFolder, probePath, rendererPath) ?? SessionProblem();
         vr.Enabled = idle && problem is null;
-        vr.AccessibleDescription = problem ?? "Start GRID Autosport in VR through Steam.";
+        vr.AccessibleDescription = problem ?? "Start GRID Autosport in VR.";
         save.Enabled = idle && Current != saved;
         recover.Enabled = idle && playLease;
         end.Visible = supervising;
@@ -873,7 +873,7 @@ internal sealed partial class MainForm : LauncherForm
             : recoveryError is not null ? "Restore original files needs attention: " + recoveryError
             : playLease ? "A VR session is active or was interrupted. After the game exits, choose Restore original files."
             : pending ? "A VR benchmark session is pending. Restore it with bridge/run.py --restore before launching."
-            : !valid ? (gameFolder is null ? "Choose your GRID Autosport Steam folder in Settings → Paths and runtime." : Installation.FolderProblem(gameFolder))
+            : !valid ? (gameFolder is null ? "Choose your GRID Autosport folder in Settings → Paths and runtime." : Installation.FolderProblem(gameFolder))
             : problem is not null ? problem
             : Installation.UntestedNotice(gameFolder) is { } untested ? untested + " Connect your headset, then choose Launch VR."
             : "Ready. Connect your headset, then choose Launch VR.";
@@ -973,7 +973,7 @@ internal sealed partial class MainForm : LauncherForm
                 ? (Current.LaunchMode == "Normal" ? "The game starts on the desktop with your career profile. Exit the game as usual: the launcher then restores the original game files."
                     : RaceSession.Summary(Current, catalog) + " The game starts on the desktop. Finish with Quit in the game's pause menu: the launcher then restores the original game files.")
                 : (Current.LaunchMode == "Normal" ? "" : RaceSession.Summary(Current, catalog) + " ") +
-                  $"Checking the headset, then Steam opens the game. Put on your headset. Press {RecenterShortcut.Label(recenterKey, recenterModifiers)} in the game to recenter" +
+                  $"Checking the headset before starting the game. Put on your headset. Press {RecenterShortcut.Label(recenterKey, recenterModifiers)} in the game to recenter" +
                   (flatKey == 0 ? "." : $", {FlatScreen.Label(flatKey, flatModifiers)} for the flat screen and back.");
             // An OpenXR add-on layer may block the headset check: name it, and with the player's
             // agreement launch again with it disabled for GRID Autosport VR only (VrApiLayers.cs).
@@ -1105,7 +1105,7 @@ internal sealed partial class MainForm : LauncherForm
             var folder = gameFolder;
             var closed = await Task.Run(() => VrPlaySession.EndSession(folder, TimeSpan.FromSeconds(15)));
             if (!IsDisposed && supervising)
-                notice.Text = closed ? "GRID Autosport closed. Restoring the original game files…" : "GRID Autosport is not running yet; the session ends when Steam's start times out.";
+                notice.Text = closed ? "GRID Autosport closed. Restoring the original game files…" : "GRID Autosport is not running yet. The session ends when the launch times out.";
         }
         catch (Exception error) { if (!IsDisposed) notice.Text = error.Message; }
         finally
@@ -1135,7 +1135,7 @@ internal sealed partial class MainForm : LauncherForm
         try
         {
             Process.Start(Installation.DesktopStartInfo(gameFolder))?.Dispose();
-            notice.Text = "Launch request sent to Steam.";
+            notice.Text = "Requested desktop launch.";
         }
         catch (Exception error) { notice.Text = error.Message; }
         EnableActions();
@@ -1377,7 +1377,7 @@ internal sealed partial class MainForm : LauncherForm
     {
         tips.SetToolTip(help, "Help / About. You can also press F1.");
         tips.SetToolTip(desktop, "Start the game on the desktop: the unmodified game for Normal, or the selected Practice or Race. Session files are removed when the game exits.");
-        tips.SetToolTip(vr, "Check the headset, add the VR files and start the game through Steam. The files are removed when the game exits.");
+        tips.SetToolTip(vr, "Check the headset, add the VR files and start the game. The files are removed when the game exits.");
         tips.SetToolTip(save, "Keep your launcher choices without launching.");
         tips.SetToolTip(recover, "Remove the VR files left by an interrupted session and restore the original game executable.");
         tips.SetToolTip(end, "Close this session's game (as its close button does) and restore the original game files. In Practice and Race, the game's pause menu also has Quit.");

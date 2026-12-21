@@ -22,7 +22,7 @@ internal static partial class VrPlaySession
         public string? Id { get; set; }
         public string? GameFolder { get; set; }
         public string? BridgeHash { get; set; }
-        // The bridge's file name in the game folder: gasxr.dll (null in older leases) or d3d11.dll (2014 build).
+        // The bridge in the game folder is gasxr.dll (null in older leases) or d3d11.dll (direct launches).
         public string? BridgeFile { get; set; }
         // The game build staged (GameBuilds); null in leases from before the 2014 build: Steam.
         public string? Build { get; set; }
@@ -332,12 +332,7 @@ internal static partial class VrPlaySession
         var build = Installation.Build(folder) ?? throw new IOException("This version of GRID Autosport is unsupported. Verify the game files in Steam.");
         string? client = null;
         if (build.ThroughSteam)
-        {
             client = SteamLibrary.SteamClient() ?? throw new IOException("Steam.exe was not found. Start Steam, then try again.");
-            var library = Directory.GetParent(folder)!.Parent!.Parent!.FullName;
-            if (!SteamLibrary.SteamLibraries().Any(root => string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)), library, StringComparison.OrdinalIgnoreCase)))
-                throw new IOException("The selected installation is outside Steam's registered libraries.");
-        }
         var choices = LauncherSettings.Load();
         return UnderLock(() =>
         {
@@ -351,7 +346,7 @@ internal static partial class VrPlaySession
             var profiles = ProfileService.Open();
             var profileRequest = profiles.StorageRequest();
             if (profileRequest is not null && (!build.ThroughSteam || build.Modified))
-                throw new IOException("Career profiles need the unmodified Steam version of GRID Autosport. Choose Current game career in the Profile tab.");
+                throw new IOException("Career profiles need the unmodified game launched through Steam. Choose Current game career in the Profile tab.");
             if (desktop && session is null && profileRequest is null) throw new IOException("Launch on the desktop through the launcher needs Practice, Race or a career profile.");
             var controls = DrivingControls.Load();
             var inputs = SessionInputMaps.Plan(folder, controls);
@@ -377,7 +372,7 @@ internal static partial class VrPlaySession
                 }
                 if (!desktop && layers is { Count: > 0 })
                     Record(id, "OpenXR layers disabled for this session: " + string.Join(", ", layers.Select(layer => layer.LayerName + " (" + layer.DisableVariable + ")")) + ".");
-                // Only the stock Steam build uses -applaunch and the Steam app ID.
+                // Only the registered stock Steam installation uses -applaunch and the Steam app ID.
                 var start = build.ThroughSteam
                     ? new ProcessStartInfo(client!) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(client) }
                     : new ProcessStartInfo(Path.Combine(folder, build.Executable)) { UseShellExecute = false, WorkingDirectory = folder };

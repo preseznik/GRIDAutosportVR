@@ -7,9 +7,9 @@ namespace GRIDAutosportVR;
 // GRIDAutosport.exe 1.0.103.1840 linked 2014-11-03 (17,478,656 bytes), the same game version
 // built earlier; it starts directly, in any folder, with -noavx (otherwise, on an AVX processor, it
 // hands over to a GRIDAutosport_avx.exe beside it).
-// A Steam session stages the executable with its d3d11.dll import renamed to gasxr.dll, plus
-// renderer\gasxr.dll, and restores it afterwards. A 2014 session leaves GRIDAutosport.exe as it is
-// and stages renderer\2014\d3d11.dll as the game folder's d3d11.dll (bridge/d3d11_proxy.cpp), which
+// A registered Steam session stages the executable with its d3d11.dll import renamed to gasxr.dll,
+// plus renderer\gasxr.dll, and restores it afterwards. Direct launches leave the executable unchanged
+// and stage renderer\2014\d3d11.dll as the game folder's d3d11.dll (bridge/d3d11_proxy.cpp), which
 // Windows loads before the system's: some copies of the 2014 build refuse to start a changed
 // executable. VrSha256 is the renamed-import executable (Steam sessions; older 2014 sessions).
 // PeTimestamp / PeImageSize: the PE header the bridge recognises the build by (bridge/game_build.cpp).
@@ -33,12 +33,19 @@ internal static class GameBuilds
         "23d863f970a454ba52d66f7c22a296428bd0047781ecede1baa9f0d9211616f9", "e4e3983a33b2fa1ed277d48dc61f2672f6e2460600612aced1672a0161afce9e",
         0xF3CE1A, false, "original-game.exe", ["-noavx"], "d3d11.dll", @"2014\d3d11.dll", 0x5457B003, 0x11D2000);
     public static readonly GameBuild[] All = [Steam, Classic2014];
+    // Same stock AVX file and verification hashes. Only the launch and renderer change.
+    public static readonly GameBuild DirectSteam = Steam with
+    {
+        Id = "steam-direct", Label = "standalone copy of the Steam version", ThroughSteam = false,
+        BridgeFile = Classic2014.BridgeFile, RendererFile = Classic2014.RendererFile,
+    };
     private const string ModifiedSuffix = "-modified";
 
     // Leases written before builds were recorded are Steam sessions. A modified copy's lease
     // records its executable's hash at staging (executableHash).
     public static GameBuild ById(string? id, string? executableHash = null)
     {
+        if (id == DirectSteam.Id) return DirectSteam;
         if (id is not null && id.EndsWith(ModifiedSuffix, StringComparison.Ordinal) && executableHash is not null &&
             All.FirstOrDefault(b => b.Id + ModifiedSuffix == id) is { } supported)
             return ModifiedCopy(supported, executableHash);
@@ -71,7 +78,7 @@ internal static class GameBuilds
     private static GameBuild ModifiedCopy(GameBuild supported, string hash) => supported with
     {
         Id = supported.Id + ModifiedSuffix, Label = "modified copy of the " + supported.Label, StockSha256 = hash, VrSha256 = "",
-        ThroughSteam = false, BridgeFile = "d3d11.dll", RendererFile = @"2014\d3d11.dll", Modified = true,
+        ThroughSteam = false, BridgeFile = Classic2014.BridgeFile, RendererFile = Classic2014.RendererFile, Modified = true,
     };
 
     // The executable's PE link time and image size, or null when it is not a 32-bit PE file.

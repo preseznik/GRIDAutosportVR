@@ -6,7 +6,9 @@ Play GRID Autosport in native stereo VR with head tracking.
 
 You need **Windows 10/11 (64-bit)**, GRID Autosport and a headset connected through a **32-bit OpenXR runtime** such as Virtual Desktop (VDXR).
 
-The launcher starts the unmodified **Steam** version through Steam. It starts the 2014 `GRIDAutosport.exe` (version 1.0.103.1840) and recognized modified copies of either build directly from any folder, including a Steam library. Modified copies are untested and may fail to start in VR.
+The launcher starts the unmodified **Steam** version through Steam in its registered installation folder. In other folders it starts `GRIDAutosport_avx.exe` directly. The game itself may still require Steam.
+
+The 2014 `GRIDAutosport.exe` (version 1.0.103.1840) and recognized modified copies of either build start directly in any folder. Modified copies are untested and may fail to start in VR.
 
 1. Download `GRIDAutosportVR-<version>-Setup.exe` from [Releases](https://github.com/preseznik/GRIDAutosportVR/releases). Close GRID Autosport, run the installer and choose your GRID Autosport folder.
 2. Open **GRID Autosport VR** from the Start menu.

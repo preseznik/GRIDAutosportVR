@@ -106,7 +106,7 @@ internal static class Program
         }
     }
 
-    // Installer helpers (installer/GRIDAutosportVR.iss): suggest the Steam game folder, then
+    // Installer helpers (installer/GRIDAutosportVR.iss): suggest a game folder, then
     // refuse to install or uninstall while the game runs or a VR session's files are staged.
     private static int Discover(string output)
     {
@@ -161,7 +161,7 @@ internal static class Program
     // The session supervisor the launcher window starts for Launch VR.
     private static int PlayVr(string? folder, string? probe, string? renderer, IReadOnlyList<VrLayerBypass> approved, IReadOnlyList<VrLayerBypass> remember)
     {
-        if (!Installation.GameExists(folder)) throw new IOException("Select the Steam installation of GRID Autosport.");
+        if (!Installation.GameExists(folder)) throw new IOException("Select your GRID Autosport installation.");
         VrPlaySession.Recover(folder);
         var problem = Installation.VrLaunchProblem(folder, probe, renderer) ?? OpenXrRuntimes.Problem(LauncherSettings.Load().Runtime);
         if (problem is not null) throw new IOException(problem);

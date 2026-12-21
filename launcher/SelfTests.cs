@@ -344,7 +344,7 @@ internal static class SelfTests
     private static void InstallationRules()
     {
         Check(!Installation.GameExists(null) && !Installation.GameExists("relative\\folder") && !Installation.SessionPending(null));
-        Check(Installation.VrLaunchProblem(null, null, null)!.Contains("Steam folder"));
+        Check(Installation.VrLaunchProblem(null, null, null)!.Contains("GRID Autosport folder"));
         Check(Installation.ProbeError(0) is null && Installation.ProbeError(2)!.Contains("headset") && Installation.ProbeError(124)!.Contains("timed out"));
         var start = Installation.VrStartInfo(@"C:\Games\GRID Autosport");
         Check(start.ArgumentList.SequenceEqual(["--play-vr", "--game-dir", @"C:\Games\GRID Autosport"]) && start.FileName.EndsWith("GRIDAutosportVR.exe"));
@@ -726,7 +726,42 @@ internal static class SelfTests
         Console.WriteLine("2014 build: detected, staged as d3d11.dll beside the unchanged exe, and restored.");
     }
 
-    // With GASVR_TEST_GAME set to a real installation (read only): the real catalog and flow patch,
+    // The same stock files in a plain folder use the direct renderer and stay unchanged.
+    private static void DirectSteamCopy(string real)
+    {
+        var folder = Path.Combine(LauncherSettings.DataDirectory, "stock-copy");
+        Directory.CreateDirectory(folder);
+        foreach (var name in new[] { "GRIDAutosport.exe", GameBuilds.Steam.Executable })
+            File.Copy(Path.Combine(real, name), Path.Combine(folder, name));
+        var target = Path.Combine(folder, GameBuilds.Steam.Executable);
+        var build = Installation.Build(folder);
+        Check(Installation.GameExists(folder) && Program.InstallProblem(true, folder) is null);
+        Check(build is { ThroughSteam: false, Modified: false, ProxyBridge: true } && build.StockSha256 == GameBuilds.Steam.StockSha256);
+        Check(Installation.UntestedNotice(folder)?.Contains("directly") == true);
+        var desktop = Installation.DesktopStartInfo(folder);
+        Check(desktop.FileName == target && desktop.WorkingDirectory == folder && desktop.ArgumentList.Count == 0);
+
+        var renderer = Path.Combine(LauncherSettings.DataDirectory, "stock-copy-renderer");
+        Directory.CreateDirectory(Path.Combine(renderer, "2014"));
+        var bridge = Path.Combine(renderer, "gasxr.dll");
+        var proxy = Path.Combine(renderer, "2014", "d3d11.dll");
+        File.WriteAllBytes(bridge, [1]);
+        File.WriteAllBytes(proxy, [2]);
+        Check(Installation.RendererFor(build!, bridge) == proxy && Installation.VrLaunchProblem(folder, bridge, bridge) is null);
+        var dll = Path.Combine(folder, "d3d11.dll");
+        File.WriteAllBytes(dll, [3]);
+        Check(Installation.VrLaunchProblem(folder, bridge, bridge)!.Contains("already in the game folder"));
+        File.Delete(dll);
+        VrPlaySession.Stage(folder, proxy, "adce0123456789abcdef0123456789ab", build: build);
+        Check(File.Exists(dll) && !File.Exists(Path.Combine(folder, "gasxr.dll")) &&
+              GameBuilds.CachedHash(target) == GameBuilds.Steam.StockSha256 && Installation.SessionPending(folder));
+        Check(GameBuilds.ById(build!.Id) == build && VrPlaySession.Recover(folder));
+        Check(!File.Exists(dll) && !Installation.SessionPending(folder) && GameBuilds.CachedHash(target) == GameBuilds.Steam.StockSha256);
+        Directory.Delete(folder, true);
+        Directory.Delete(renderer, true);
+    }
+
+    // With GASVR_TEST_GAME set to a registered Steam installation (read only): the real catalog and flow patch,
     // then a full Practice stage and restore on a temporary copy of the AVX and flow.bin.
     private static void InstalledGame(string? real)
     {
@@ -768,12 +803,14 @@ internal static class SelfTests
         var guarded = PracticeFlow.Guarded(stockFlow);
         Check(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(guarded)) == PracticeFlow.GuardedSha256);
 
-        var game = FakeGame("stage-library");
-        File.Copy(Path.Combine(real, "GRIDAutosport_avx.exe"), Path.Combine(game, "GRIDAutosport_avx.exe"));
-        Check(Installation.Build(game) == GameBuilds.Steam, "the stock AVX executable still starts through Steam");
-        var desktop = Installation.DesktopStartInfo(game);
+        Check(Installation.Build(real) == GameBuilds.Steam, "the registered stock AVX executable still starts through Steam");
+        var desktop = Installation.DesktopStartInfo(real);
         Check(desktop.FileName == "steam://rungameid/" + Installation.AppId ||
               desktop.ArgumentList.SequenceEqual(["-applaunch", Installation.AppId]), "stock desktop launch uses the Steam app ID");
+        DirectSteamCopy(real);
+        var game = FakeGame("stage-library");
+        File.Copy(Path.Combine(real, "GRIDAutosport_avx.exe"), Path.Combine(game, "GRIDAutosport_avx.exe"));
+        Check(Installation.Build(game) == GameBuilds.DirectSteam, "a copied manifest outside registered libraries does not launch Steam");
         Directory.CreateDirectory(Path.Combine(game, "system"));
         File.WriteAllBytes(Path.Combine(game, "system", "flow.bin"), stockFlow);
         var bridge = Path.Combine(LauncherSettings.DataDirectory, "bridge-test.dll");
@@ -833,7 +870,7 @@ internal static class SelfTests
             Check(form.Controls.Find(name, true).Length == 1, name);
         Check(!Find<Button>(form, "LaunchVR").Enabled && !Find<Button>(form, "LaunchDesktop").Enabled && !Find<Button>(form, "SaveSettings").Enabled);
         Check(!Find<Button>(form, "EndSession").Visible); // Only while a VR session runs.
-        Check(Find<SelectableStatusText>(form, "SessionStatus").Text.Contains("Steam folder"));
+        Check(Find<SelectableStatusText>(form, "SessionStatus").Text.Contains("GRID Autosport folder"));
         var sections = form.SectionHeaders.Select(h => h.Title).ToArray();
         Check(sections.SequenceEqual(["Session", "Before you launch", "Practice and Race", "Graphics preset", "VR rendering", "Desktop", .. CockpitTexturePack.Current is null ? Array.Empty<string>() : ["Cockpit textures"], "VR HUD", "VR screen", "Quality settings", "Keyboard shortcuts", "Controller / wheel buttons", "Recenter alignment", "Driving controls", "Force feedback", "Cockpit steering wheel", "Seat position", "Panel controls", "Paths and runtime", "Diagnostics", "Headset check", "VR compatibility", "Launcher preferences", "Career profiles", "Play", "Performance", "Controls & comfort"]));
         Check(Find<Button>(form, "RecenterKey").Text == "F10" && Find<Label>(form, "RecenterHint").Text.Contains("Press F10"));
