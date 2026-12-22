@@ -121,7 +121,27 @@
         </Setter>
     </Style>
 
-    <!-- Launch VR: the one large red shape. -->
+    <!-- What a window is there for, such as Save. -->
+    <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource OnRed}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="box" Background="{DynamicResource Red}" SnapsToDevicePixels="True">
+                        <Border BorderBrush="{DynamicResource Edge}" BorderThickness="1"><ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="Background" Value="{DynamicResource RedHover}"/></Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Off}"/>
+                            <Setter TargetName="box" Property="Background" Value="{DynamicResource Hover}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <Style x:Key="Symbol" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="FontFamily" Value="{StaticResource Symbols}"/>
         <Setter Property="Padding" Value="0"/>
@@ -140,6 +160,7 @@
         </Style.Triggers>
     </Style>
 
+    <!-- Launch VR: the one large red shape. -->
     <Style x:Key="LaunchFocus">
         <Setter Property="Control.Template">
             <Setter.Value>
@@ -460,18 +481,19 @@
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBox"><ItemsPresenter/></ControlTemplate></Setter.Value></Setter>
     </Style>
 
-    <!-- Careers: one line each, the active one marked. -->
-    <Style x:Key="Career" TargetType="ListBoxItem">
+    <!-- Lists with a line for each entry. -->
+    <Style x:Key="Row" TargetType="ListBoxItem">
         <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+        <Setter Property="MinHeight" Value="40"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
                     <Border x:Name="box" Background="Transparent" BorderBrush="{DynamicResource Hair}" BorderThickness="0,0,0,1" SnapsToDevicePixels="True">
-                        <DockPanel MinHeight="40">
+                        <DockPanel MinHeight="{TemplateBinding MinHeight}">
                             <Rectangle x:Name="bar" DockPanel.Dock="Left" Width="4" Fill="Transparent"/>
-                            <TextBlock x:Name="active" DockPanel.Dock="Right" Text="Active" FontSize="12.5" VerticalAlignment="Center" Margin="10,0,14,0" Visibility="Hidden"/>
-                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Margin="12,0,0,1" TextTrimming="CharacterEllipsis"/>
+                            <ContentPresenter VerticalAlignment="Center" Margin="12,0,14,1"/>
                         </DockPanel>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -481,18 +503,14 @@
                             <Setter TargetName="bar" Property="Fill" Value="{DynamicResource Red}"/>
                             <Setter Property="Foreground" Value="{DynamicResource PickedInk}"/>
                         </Trigger>
-                        <DataTrigger Binding="{Binding Active}" Value="True">
-                            <Setter TargetName="active" Property="Visibility" Value="Visible"/>
-                        </DataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
     </Style>
-    <Style x:Key="Careers" TargetType="ListBox">
-        <Setter Property="ItemContainerStyle" Value="{StaticResource Career}"/>
+    <Style x:Key="Rows" TargetType="ListBox">
+        <Setter Property="ItemContainerStyle" Value="{StaticResource Row}"/>
         <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-        <Setter Property="MaxHeight" Value="247"/>
         <Setter Property="KeyboardNavigation.TabNavigation" Value="Once"/>
         <Setter Property="Template">
             <Setter.Value>
@@ -501,6 +519,24 @@
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>
                     </Border>
                 </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Careers: the active one marked. -->
+    <Style x:Key="Careers" TargetType="ListBox" BasedOn="{StaticResource Rows}">
+        <Setter Property="MaxHeight" Value="247"/>
+        <Setter Property="ItemTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <DockPanel>
+                        <TextBlock x:Name="active" DockPanel.Dock="Right" Text="Active" FontSize="12.5" VerticalAlignment="Center" Margin="10,0,0,0" Visibility="Hidden"/>
+                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Active}" Value="True"><Setter TargetName="active" Property="Visibility" Value="Visible"/></DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
             </Setter.Value>
         </Setter>
     </Style>
@@ -565,6 +601,37 @@
                             <Setter TargetName="box" Property="Background" Value="Transparent"/>
                             <Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource Hair}"/>
                             <Setter TargetName="tick" Property="Stroke" Value="{DynamicResource Off}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- One choice of a few, each on its own line. -->
+    <Style TargetType="RadioButton">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        <Setter Property="HorizontalAlignment" Value="Left"/>
+        <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <DockPanel Background="Transparent" MinHeight="30">
+                        <Grid Width="18" Height="18" VerticalAlignment="Center">
+                            <Ellipse x:Name="ring" Stroke="{DynamicResource Line}" Fill="{DynamicResource Cell}"/>
+                            <Ellipse x:Name="dot" Margin="4" Fill="{DynamicResource Red}" Visibility="Hidden"/>
+                        </Grid>
+                        <ContentPresenter Margin="10,0,2,0" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ring" Property="Stroke" Value="{DynamicResource Mute}"/></Trigger>
+                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="dot" Property="Visibility" Value="Visible"/></Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Off}"/>
+                            <Setter TargetName="ring" Property="Stroke" Value="{DynamicResource Hair}"/>
+                            <Setter TargetName="ring" Property="Fill" Value="Transparent"/>
+                            <Setter TargetName="dot" Property="Fill" Value="{DynamicResource Off}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -804,7 +871,165 @@
         </Setter>
     </Style>
 
+    <!-- Progress on the slider's track; without a known end, a light runs along it. -->
+    <Style TargetType="ProgressBar">
+        <Setter Property="Height" Value="14"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Grid OpacityMask="{StaticResource TrackCells}">
+                        <Rectangle x:Name="PART_Track" Fill="{DynamicResource Hover}" Stroke="{DynamicResource Edge}"/>
+                        <Rectangle x:Name="PART_Indicator" Fill="{DynamicResource Red}" HorizontalAlignment="Left"/>
+                        <Rectangle x:Name="light" Fill="{DynamicResource Red}" Visibility="Collapsed">
+                            <Rectangle.OpacityMask>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                    <LinearGradientBrush.RelativeTransform><TranslateTransform/></LinearGradientBrush.RelativeTransform>
+                                    <GradientStop Offset=".3" Color="#00000000"/>
+                                    <GradientStop Offset=".5" Color="#FF000000"/>
+                                    <GradientStop Offset=".7" Color="#00000000"/>
+                                </LinearGradientBrush>
+                            </Rectangle.OpacityMask>
+                        </Rectangle>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsIndeterminate" Value="True">
+                            <Setter TargetName="PART_Indicator" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="light" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <!-- Not with Windows' animation effects off. -->
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsIndeterminate, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                <Condition Binding="{Binding Source={x:Static SystemParameters.ClientAreaAnimation}}" Value="True"/>
+                            </MultiDataTrigger.Conditions>
+                            <MultiDataTrigger.EnterActions>
+                                <BeginStoryboard x:Name="running">
+                                    <Storyboard><DoubleAnimation Storyboard.TargetName="light" Storyboard.TargetProperty="(UIElement.OpacityMask).(Brush.RelativeTransform).(TranslateTransform.X)" From="-.7" To=".7" Duration="0:0:1.6" RepeatBehavior="Forever"/></Storyboard>
+                                </BeginStoryboard>
+                            </MultiDataTrigger.EnterActions>
+                            <MultiDataTrigger.ExitActions><StopStoryboard BeginStoryboardName="running"/></MultiDataTrigger.ExitActions>
+                        </MultiDataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ==== Windows over the launcher's ==== -->
+    <Style x:Key="Dialog" TargetType="w:DialogWindow">
+        <Setter Property="Background" Value="{DynamicResource Bg}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        <Setter Property="FontFamily" Value="Segoe UI"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="UseLayoutRounding" Value="True"/>
+        <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
+        <Setter Property="WindowChrome.WindowChrome">
+            <Setter.Value><WindowChrome CaptionHeight="34" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1" CornerRadius="0" UseAeroCaptionButtons="False"/></Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="w:DialogWindow">
+                    <AdornerDecorator>
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{DynamicResource Line}" BorderThickness="1" SnapsToDevicePixels="True">
+                            <Grid>
+                                <Grid.RowDefinitions><RowDefinition Height="33"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                <Border Background="{DynamicResource Rail}" BorderBrush="{DynamicResource Hair}" BorderThickness="0,0,0,1">
+                                    <DockPanel>
+                                        <Button x:Name="PART_Close" DockPanel.Dock="Right" Style="{StaticResource CloseCaption}" Content="&#xE8BB;" AutomationProperties.Name="Close"/>
+                                        <TextBlock Text="GRID Autosport VR" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="13,0,10,0" TextTrimming="CharacterEllipsis"/>
+                                    </DockPanel>
+                                </Border>
+                                <DockPanel Grid.Row="1" Margin="22,18,24,4">
+                                    <w:Slashes Count="3" StrokeWidth="5" Height="20" Fill="{DynamicResource Red}" VerticalAlignment="Top" Margin="0,7,11,0"/>
+                                    <TextBlock Text="{TemplateBinding Heading}" Style="{StaticResource H1}" FontSize="28" TextWrapping="Wrap"/>
+                                </DockPanel>
+                                <ScrollViewer x:Name="body" Grid.Row="2" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                                    <ContentPresenter Margin="24,8,24,20"/>
+                                </ScrollViewer>
+                                <Border Grid.Row="3" Background="{DynamicResource Rail}" BorderBrush="{DynamicResource Hair}" BorderThickness="0,1,0,0">
+                                    <ContentPresenter Content="{TemplateBinding Footer}" Margin="24,12"/>
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </AdornerDecorator>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Scrolls" Value="True"><Setter TargetName="body" Property="VerticalScrollBarVisibility" Value="Auto"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="TabItem">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Mute}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabItem">
+                    <Grid Background="Transparent" Height="38" Margin="0,0,24,0" SnapsToDevicePixels="True">
+                        <TextBlock Text="{TemplateBinding Header}" Style="{StaticResource H2}" FontSize="17" VerticalAlignment="Center" Margin="0,0,0,3"/>
+                        <Rectangle x:Name="bar" Height="3" VerticalAlignment="Bottom" Fill="{DynamicResource Red}" Visibility="Hidden"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="bar" Property="Visibility" Value="Visible"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="TabControl">
+        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabControl">
+                    <DockPanel KeyboardNavigation.TabNavigation="Local">
+                        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Hair}" BorderThickness="0,0,0,1">
+                            <StackPanel Orientation="Horizontal" IsItemsHost="True" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Contained" KeyboardNavigation.TabIndex="1"/>
+                        </Border>
+                        <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2"/>
+                    </DockPanel>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Help's document. -->
+    <Style TargetType="FlowDocumentScrollViewer">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="SelectionBrush" Value="{DynamicResource Red}"/>
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+        <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="FlowDocumentScrollViewer">
+                    <ScrollViewer x:Name="PART_ContentHost" Focusable="False"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- ==== Small parts ==== -->
+    <!-- A report to read and copy. -->
+    <Style x:Key="Report" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="IsReadOnly" Value="True"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="Height" Value="NaN"/>
+        <Setter Property="Padding" Value="8,6"/>
+        <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+    </Style>
+    <Style TargetType="w:AxisMeter">
+        <Setter Property="Height" Value="14"/>
+        <Setter Property="Track" Value="{DynamicResource Hover}"/>
+        <Setter Property="Fill" Value="{DynamicResource Red}"/>
+        <Setter Property="Rest" Value="{DynamicResource Mute}"/>
+        <Setter Property="Edge" Value="{DynamicResource Edge}"/>
+    </Style>
     <Style TargetType="ScrollBar">
         <Setter Property="Width" Value="12"/>
         <Setter Property="MinWidth" Value="12"/>
@@ -863,5 +1088,6 @@
         <Setter Property="Height" Value="12"/>
         <Setter Property="Fill" Value="{DynamicResource Ink}"/>
         <Setter Property="Empty" Value="{DynamicResource Hover}"/>
+        <Setter Property="Edge" Value="{DynamicResource Edge}"/>
     </Style>
 </ResourceDictionary>

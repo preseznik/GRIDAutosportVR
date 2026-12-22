@@ -29,6 +29,8 @@ internal sealed record DrivingBinding
 // GRID Autosport's action names and calibration vocabulary come from its shipped input/*.xml.
 internal sealed class DrivingControls
 {
+    internal const string SwitchLabel = "Launcher driving bindings", SwitchNote = "Untick to keep the game's own controls; your bindings stay saved. Set your wheel's rotation in its driver software (G HUB, Fanatec, Thrustmaster).",
+        ProfileFilter = "Driving bindings (*.json)|*.json", ProfileName = "Driving controls.json";
     internal const string RuntimeNotice = "Enabled bindings apply on the next VR launch: for each bound device they replace the game's own preset for that action, for that session only. Keyboard, controller, wheel and shifter work together. Unassigned actions keep the game's bindings. Choose the transmission (automatic, manual, manual with clutch) in the game's own settings.";
     internal const int MaxDevices = 16;
     internal const int MaxFileBytes = 524288;
@@ -96,6 +98,8 @@ internal sealed class DrivingControls
         catch (JsonException ex) { throw new IOException("Invalid driving controls JSON.", ex); }
     }
     public void Save() => SaveFile(SettingsPath);
+    // From the launcher's window: not while a game runs with the present ones.
+    public void SaveForNextLaunch() { Installation.RequireGameClosed("Close GRID Autosport before saving driving controls."); Save(); }
     public void SaveFile(string path)
     {
         Validate();

@@ -182,12 +182,7 @@ internal sealed class Updates(HttpClient http)
     {
         var folder = InstallFolder(gameFolder) ?? throw new IOException("Choose your GRID Autosport folder before installing an update.");
         if (Installation.SessionPending(folder)) throw new IOException("Finish the VR session and restore the original files before installing an update.");
-        foreach (var name in new[] { "GRIDAutosport", "GRIDAutosport_avx" })
-        {
-            var processes = Process.GetProcessesByName(name);
-            try { if (processes.Length != 0) throw new IOException("Close GRID Autosport before installing an update."); }
-            finally { foreach (var process in processes) process.Dispose(); }
-        }
+        Installation.RequireGameClosed("Close GRID Autosport before installing an update.");
         using var installer = Process.Start(InstallerCommand(path, asset, folder)) ?? throw new IOException("Installer did not start.");
     }
 }

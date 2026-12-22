@@ -49,7 +49,14 @@ internal sealed record VrLayerBypass(string LayerName, string ManifestPath, stri
 
 // A layer the loader could not load, from its XR_LOADER_DEBUG=warn output.
 internal sealed record VrLayerFailure(string LayerName, string LibraryPath, int WindowsError);
-internal sealed record VrLayerRecovery(string Message, IReadOnlyList<VrLayerBypass> Layers, string Report);
+internal sealed record VrLayerRecovery(string Message, IReadOnlyList<VrLayerBypass> Layers, string Report)
+{
+    public const string Heading = "An OpenXR layer is preventing VR from starting",
+        Question = "Retry with these layers disabled for GRID Autosport VR? Other applications keep their current settings.",
+        RememberLabel = "Remember for this GRID Autosport VR installation", RememberNote = "Remembered choices can be removed in Settings → VR compatibility.";
+    public string Consequences => string.Join("\n\n", Layers.Select(layer => layer.DisplayName + ": " + layer.Consequence));
+    public string Details => Message + "\r\n\r\n" + Report;
+}
 internal sealed record VrLayerRecoveryChoice(bool Retry, bool Remember);
 
 // Launch VR's supervisor exits with this when a layer it may offer to disable blocked the headset check.
@@ -60,6 +67,10 @@ internal sealed class VrLayerBlockedException(string message) : IOException(mess
 
 internal static class VrApiLayers
 {
+    // The window that lists the remembered ones.
+    internal const string WindowTitle = "VR compatibility", ListNote = "Changes apply to the next VR launch. Other applications are unaffected. A changed layer registration needs approval again if it still prevents VR from starting.";
+    internal static string ListSummary(int count) => count == 0 ? "No OpenXR layers are disabled by remembered choices." : "Remembered OpenXR layer bypasses for this installation:";
+
     internal const int MaxLayers = 16;
     internal const string ImplicitLayersKey = @"SOFTWARE\Khronos\OpenXR\1\ApiLayers\Implicit";
     // The session folder's list of switches for the VR renderer, one per line.

@@ -1,7 +1,6 @@
 namespace GRIDAutosportVR.Wpf;
 
 using System.Windows;
-using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 
 // Starts the new launcher window (--modern).
@@ -12,10 +11,14 @@ internal static class ModernLauncher
         var app = Create();
         var window = new ModernWindow(folder, probe, renderer);
         // As Windows Forms does for Classic: an error in one action is shown and the window stays open.
+        // One at a time: what fails again and again, as a timer may, does not pile up messages.
+        var telling = false;
         window.ContentRendered += (_, _) => app.DispatcherUnhandledException += (_, e) =>
         {
             e.Handled = true;
-            MessageBox.Show(e.Exception.Message, Branding.Title, MessageBoxButton.OK, MessageBoxImage.Error);
+            if (telling) return;
+            telling = true;
+            try { window.Dialogs.Tell(e.Exception.Message, Branding.Title); } finally { telling = false; }
         };
         return app.Run(window);
     }
@@ -44,10 +47,4 @@ internal static class Artwork
         frame.Freeze();
         return frame;
     }
-}
-
-// This window as the owner of a Windows Forms one.
-internal sealed class FormsOwner(Window window) : System.Windows.Forms.IWin32Window
-{
-    public nint Handle { get; } = new WindowInteropHelper(window).EnsureHandle();
 }

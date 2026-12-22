@@ -3,9 +3,23 @@ using System.Text;
 
 namespace GRIDAutosportVR;
 
-// Launcher-only, nonexclusive capture. It never injects or synthesizes game input.
-internal sealed class DrivingInput : IDisposable
+// The connected controllers and wheels, read by driving_input.dll. A self-test plays its own.
+internal interface IDrivingDevices : IDisposable
 {
+    IReadOnlyList<DrivingInput.Device> Devices { get; }
+    DrivingInput.Sample Read(DrivingInput.Device device);
+    bool FeedbackAvailable { get; }
+    int Feedback(DrivingInput.Device device, uint milliseconds);
+    (uint Step, int Result)? FeedbackError();
+    int[] FeedbackShapeResults();
+}
+
+// Launcher-only, nonexclusive capture. It never injects or synthesizes game input.
+internal sealed class DrivingInput : IDrivingDevices
+{
+    // For the launchers' windows. DirectInput needs one.
+    internal static Func<nint, IDrivingDevices> Open { get; set; } = window => new DrivingInput(window);
+
     [StructLayout(LayoutKind.Sequential)]
     internal struct Sample
     {
@@ -36,7 +50,8 @@ internal sealed class DrivingInput : IDisposable
     private FeedbackFn? feedback;
     private FeedbackErrorFn? feedbackError;
     private FeedbackShapesFn? feedbackShapes;
-    public List<Device> Devices { get; } = [];
+    private readonly List<Device> devices = [];
+    public IReadOnlyList<Device> Devices => devices;
     private T Export<T>(string name) where T : Delegate => Marshal.GetDelegateForFunctionPointer<T>(NativeLibrary.GetExport(library, name));
     public DrivingInput(nint window)
     {
@@ -59,7 +74,7 @@ internal sealed class DrivingInput : IDisposable
             {
                 var id = new StringBuilder(128); var label = new StringBuilder(512); var type = new StringBuilder(128);
                 if (name(handle, index, id, 128, label, 512) != 0 && product(handle, index, type, 128) != 0)
-                    Devices.Add(new(index, id.ToString(), label.ToString(), type.ToString()));
+                    devices.Add(new(index, id.ToString(), label.ToString(), type.ToString()));
             }
         }
         catch { Dispose(); throw; }

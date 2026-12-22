@@ -6,8 +6,8 @@ namespace GRIDAutosportVR;
 // those of Windows Forms' Keys, which the launcher has always shown (the self-test compares them).
 internal static class VirtualKey
 {
-    public const int Back = 8, Enter = 13, Shift = 16, Control = 17, Menu = 18, Escape = 27, PageUp = 33, PageDown = 34, Left = 37, Up = 38, Right = 39, Down = 40,
-        LeftWindows = 91, RightWindows = 92, Apps = 93, LeftShift = 160, RightShift = 161, Plus = 187, Minus = 189;
+    public const int Back = 8, Tab = 9, Enter = 13, Shift = 16, Control = 17, Menu = 18, Escape = 27, PageUp = 33, PageDown = 34, Left = 37, Up = 38, Right = 39, Down = 40,
+        LeftWindows = 91, RightWindows = 92, Apps = 93, LeftShift = 160, RightShift = 161, LeftControl = 162, RightControl = 163, LeftMenu = 164, RightMenu = 165, Plus = 187, Minus = 189;
 
     private static readonly Dictionary<int, string> Names = new()
     {

@@ -15,6 +15,17 @@ internal static class Installation
     // Held by the VR session supervisor; the installer refuses to run while it exists.
     internal const string SessionMutex = @"Local\GRIDAutosportVR-255220";
 
+    // The message: what the running game stands in the way of.
+    public static void RequireGameClosed(string message)
+    {
+        foreach (var name in new[] { "GRIDAutosport", "GRIDAutosport_avx" })
+        {
+            var processes = System.Diagnostics.Process.GetProcessesByName(name);
+            try { if (processes.Length != 0) throw new IOException(message); }
+            finally { foreach (var process in processes) process.Dispose(); }
+        }
+    }
+
     public static string LogDirectory => Path.Combine(LauncherSettings.DataDirectory, "logs");
     public static string SessionDirectory => Path.Combine(LauncherSettings.DataDirectory, "sessions");
 

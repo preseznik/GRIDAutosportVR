@@ -37,6 +37,7 @@ internal sealed partial class MainForm
     TexturePackResult ILauncherView.InstallCockpitTextures(CockpitPackCatalog pack, string? localZip)
     {
         using var dialog = new CockpitTextureForm(pack, localZip);
-        return new(dialog.ShowDialog(this) == DialogResult.Cancel, dialog.Failure?.Message);
+        dialog.ShowDialog(this);
+        return dialog.Result;
     }
 }

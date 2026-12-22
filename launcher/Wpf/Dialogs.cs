@@ -1,68 +1,116 @@
 namespace GRIDAutosportVR.Wpf;
 
 using System.Windows;
-using FormsResult = System.Windows.Forms.DialogResult;
+using System.Windows.Interop;
+using Microsoft.Win32;
 
-// The windows the launcher opens over its own. All but the file pickers and questions are still
-// Classic's. The self-test answers them itself.
+// The windows a window opens over its own, and what the player decided there. The self-test answers
+// them itself.
 internal class Dialogs(Window owner)
 {
-    private LaunchProgressForm? progress;
-    private FormsOwner Owner => new(owner);
+    private LaunchProgressWindow? progress;
 
-    public virtual void About(string? gameFolder, bool canUpdate) { using var about = new AboutForm(gameFolder, canUpdate); about.ShowDialog(Owner); }
+    // Shows a window until it closes. True: the player accepted what it asked or offered.
+    protected virtual bool Show(DialogWindow window)
+    {
+        Own(window); window.ShowDialog();
+        return window.Accepted;
+    }
+
+    // A window that is closed already, or not shown yet, cannot be an owner.
+    protected void Own(Window window)
+    {
+        if (new WindowInteropHelper(owner).Handle != 0) window.Owner = owner;
+        else window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+    }
+
+    // ==== Questions, messages and files ====
+
+    public virtual bool Confirm(string question, string title) => Show(new MessageWindow(title, question, "Yes", "No"));
+    public virtual void Tell(string message, string title) => Show(new MessageWindow(title, message, null, "OK", LauncherFlag.Red));
+    public virtual bool ShowAdvanced() => Show(new MessageWindow(SettingHelp.AdvancedTitle, SettingHelp.AdvancedQuestion, "Switch", "Cancel", LauncherFlag.Green));
 
     public virtual string? GameFolder(string? current)
     {
-        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Select your GRID Autosport folder" };
+        var dialog = new OpenFolderDialog { Title = "Select your GRID Autosport folder" };
         if (current is not null) dialog.InitialDirectory = current;
         return dialog.ShowDialog(owner) == true ? dialog.FolderName : null;
     }
 
     public virtual string? TexturePack(string asset)
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Cockpit texture pack", Filter = $"{asset}|{asset}|ZIP files (*.zip)|*.zip" };
+        var dialog = new OpenFileDialog { Title = "Cockpit texture pack", Filter = $"{asset}|{asset}|ZIP files (*.zip)|*.zip" };
         return dialog.ShowDialog(owner) == true ? dialog.FileName : null;
     }
 
-    public virtual bool Confirm(string question, string title) =>
-        MessageBox.Show(owner, question, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
-
-    public virtual bool ShowAdvanced()
-    {
-        using var dialog = new AdvancedViewConfirmationForm();
-        LauncherAppearance.Apply(dialog);
-        return dialog.ShowDialog(Owner) == FormsResult.OK;
-    }
+    // ==== Driving ====
 
     // True when the bindings were saved.
-    public virtual bool DrivingControls() { using var dialog = new DrivingControlsForm(); return dialog.ShowDialog(Owner) == FormsResult.OK; }
-    public virtual void LiveInput() { using var monitor = new DrivingInputMonitor(GRIDAutosportVR.DrivingControls.Load().Bindings); monitor.ShowDialog(Owner); }
+    public virtual bool DrivingControls() => Show(new DrivingControlsWindow());
+    public virtual void LiveInput(IReadOnlyList<DrivingBinding> bindings) => Show(new LiveInputWindow(bindings));
+
+    // action: the only one to bind, or null for the wizard. Null: cancelled before a batch was finished.
+    public virtual (IReadOnlyList<DrivingBinding> Bindings, bool AllDevices)? Bind(string? action, bool keyboard, bool allDevices)
+    {
+        var window = new BindingWindow(action, keyboard, allDevices: allDevices);
+        return Show(window) ? (window.Bound, window.ListensToAllDevices) : null;
+    }
 
     // A controller or wheel button for one action, or null.
     public virtual DrivingBinding? Button(string action)
     {
-        using var dialog = new DrivingBindingForm(action, false, deviceButtonOnly: true);
-        return dialog.ShowDialog(Owner) == FormsResult.OK ? dialog.Bindings.FirstOrDefault() : null;
+        var window = new BindingWindow(action, false, buttonOnly: true);
+        return Show(window) ? window.Bound.FirstOrDefault() : null;
     }
 
-    public virtual void LayerBypasses() { using var dialog = new VrCompatibilityForm(); dialog.ShowDialog(Owner); }
-    public virtual VrLayerRecoveryChoice LayerRecovery(VrLayerRecovery recovery) => VrLayerRecoveryForm.Confirm(Owner, recovery);
-    public virtual bool CreateCareer(ProfileStore store) { using var dialog = new CreateProfileForm(store); return dialog.ShowDialog(Owner) == FormsResult.OK; }
+    public virtual DrivingBinding? Calibrate(DrivingBinding binding)
+    {
+        var window = new CalibrationWindow(binding);
+        return Show(window) ? window.Calibrated : null;
+    }
+
+    public virtual string? SaveBindings()
+    {
+        Directory.CreateDirectory(GRIDAutosportVR.DrivingControls.ProfilesPath);
+        var dialog = new SaveFileDialog { Title = "Save driving bindings profile", Filter = GRIDAutosportVR.DrivingControls.ProfileFilter, DefaultExt = "json",
+            InitialDirectory = GRIDAutosportVR.DrivingControls.ProfilesPath, FileName = GRIDAutosportVR.DrivingControls.ProfileName };
+        return dialog.ShowDialog(owner) == true ? dialog.FileName : null;
+    }
+
+    public virtual string? LoadBindings()
+    {
+        var dialog = new OpenFileDialog { Title = "Load driving bindings profile", Filter = GRIDAutosportVR.DrivingControls.ProfileFilter, InitialDirectory = GRIDAutosportVR.DrivingControls.ProfilesPath };
+        return dialog.ShowDialog(owner) == true ? dialog.FileName : null;
+    }
+
+    // ==== The rest ====
+
+    public virtual void About(string? gameFolder, bool canUpdate) => Show(new AboutWindow(gameFolder, canUpdate));
+    public virtual void LayerBypasses() => Show(new LayersWindow());
+    public virtual bool CreateCareer(ProfileStore store) => Show(new CreateCareerWindow(store));
+
+    public virtual VrLayerRecoveryChoice LayerRecovery(VrLayerRecovery recovery)
+    {
+        var window = new LayerRecoveryWindow(recovery);
+        Show(window);
+        return window.Choice;
+    }
 
     public virtual TexturePackResult InstallTextures(CockpitPackCatalog pack, string? localZip)
     {
-        using var dialog = new CockpitTextureForm(pack, localZip);
-        return new(dialog.ShowDialog(Owner) == FormsResult.Cancel, dialog.Failure?.Message);
+        var window = new TextureWindow(new(pack, localZip));
+        Show(window);
+        return window.Result;
     }
 
     public virtual ILaunchProgress LaunchProgress()
     {
-        progress?.Dispose();
-        progress = new LaunchProgressForm();
-        progress.Show(Owner);
+        Close();
+        progress = new(); Own(progress);
+        progress.Show();
         return progress;
     }
 
-    public void Close() => progress?.Dispose();
+    // With the window: also a failure's message.
+    public void Close() => progress?.Close();
 }

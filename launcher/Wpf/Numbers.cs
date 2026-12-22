@@ -154,12 +154,17 @@ internal sealed class ValueSlider : NumberEditor
     public string MarkText { get => (string)GetValue(MarkTextProperty); set => SetValue(MarkTextProperty, value); }
     public decimal Mark { get; set; }
     public decimal LargeStep { get; set; } = 10; // Page Up and Page Down.
+    public decimal Finest { get; set; } // The step of typed values, where it is finer than the slider's.
 
     private Slider? slider;
     private FrameworkElement? mark;
     private bool following;
 
-    protected override decimal Fit(decimal value) => base.Fit(Step <= 0 ? value : Minimum + Math.Round((value - Minimum) / Step, MidpointRounding.AwayFromZero) * Step);
+    protected override decimal Fit(decimal value)
+    {
+        var step = Finest > 0 ? Finest : Step;
+        return base.Fit(step <= 0 ? value : Minimum + Math.Round((value - Minimum) / step, MidpointRounding.AwayFromZero) * step);
+    }
     protected override string Words(decimal value) => value.ToString("0.##", CultureInfo.CurrentCulture) + Suffix;
 
     public override void OnApplyTemplate()

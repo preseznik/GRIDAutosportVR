@@ -1,0 +1,16 @@
+<w:DialogWindow x:Class="GRIDAutosportVR.Wpf.MessageWindow" x:ClassModifier="internal"
+         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:w="clr-namespace:GRIDAutosportVR.Wpf"
+         Width="500" SizeToContent="Height" ResizeMode="NoResize" Scrolls="True">
+    <w:DialogWindow.Footer>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="Yes" Style="{StaticResource Primary}" Content="Yes" MinWidth="92" Margin="0,0,10,0"/>
+            <Button x:Name="No" Content="No" MinWidth="92" IsCancel="True"/>
+        </StackPanel>
+    </w:DialogWindow.Footer>
+    <DockPanel>
+        <w:FlagMark x:Name="Flag" DockPanel.Dock="Left" Flag="Yellow" VerticalAlignment="Top" Margin="0,3,14,0"/>
+        <TextBox x:Name="Words" Style="{StaticResource Selectable}" Foreground="{DynamicResource Ink}" AutomationProperties.Name="Message"/>
+    </DockPanel>
+</w:DialogWindow>

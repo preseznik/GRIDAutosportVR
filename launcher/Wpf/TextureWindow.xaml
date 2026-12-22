@@ -1,0 +1,14 @@
+<w:DialogWindow x:Class="GRIDAutosportVR.Wpf.TextureWindow" x:ClassModifier="internal"
+         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:w="clr-namespace:GRIDAutosportVR.Wpf"
+         Heading="Cockpit textures" Width="520" SizeToContent="Height" ResizeMode="NoResize">
+    <w:DialogWindow.Footer>
+        <!-- Not a cancel button: the window closes once the download has stopped. -->
+        <Button x:Name="Cancel" Content="Cancel" MinWidth="92" HorizontalAlignment="Right"/>
+    </w:DialogWindow.Footer>
+    <StackPanel>
+        <TextBlock x:Name="Message" TextWrapping="Wrap" MinHeight="42" AutomationProperties.LiveSetting="Polite"/>
+        <ProgressBar x:Name="Progress" AutomationProperties.Name="Download and installation" Margin="0,10,0,4"/>
+    </StackPanel>
+</w:DialogWindow>

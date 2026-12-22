@@ -12,4 +12,6 @@ internal static class BuildInfo
     public static string Channel => Metadata("ReleaseChannel", "Experimental");
     public static string Built => Metadata("BuildUtc", "Development build");
     public static string Revision => Metadata("BuildRevision", "local");
+    public static string VersionLine => $"Version {Version} — {Channel}";
+    public static string BuildLine => $"Build: {Revision} — {Built}";
 }

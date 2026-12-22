@@ -20,6 +20,18 @@ internal sealed class CareerList(ProfileStore store)
         public override string ToString() => Name + (Active ? " — Active" : "");
     }
 
+    // The window that creates one.
+    public const string NameRule = "1–24 letters (A–Z) or numbers (0–9). No spaces or symbols.";
+    public const string CreateNotes = "Creates a separate career and selects it for the next launch. A fresh career starts with no save: in the game choose Start new game. Copy current game career starts from a copy of your Steam career. 100% complete career copies it too, then wins every championship and cup and puts every discipline at the top level, so the GRID Grand Slam, Masters Trophy and Legends Series are open; your current season stays as it is. Your existing saves are not changed.";
+    public static readonly (CareerStart Start, string Label)[] Starts = [(CareerStart.Fresh, "Fresh career"), (CareerStart.CopyCurrent, "Copy current game career"), (CareerStart.Completed, "100% complete career")];
+
+    // Null, or why the career was not created.
+    public static string? Create(ProfileStore store, string name, CareerStart start)
+    {
+        try { store.Create(name, start); return null; }
+        catch (Exception error) when (Expected(error)) { return error.Message; }
+    }
+
     private readonly Dictionary<string, string> progress = []; // By career, once read from its saves.
     private int reading;
 

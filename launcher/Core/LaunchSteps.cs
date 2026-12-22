@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace GRIDAutosportVR;
 
 internal enum LaunchStepState { Done, Current, Ahead, Failed }
@@ -35,5 +37,29 @@ internal static class LaunchSteps
             : failed ? new LaunchStep(step.Ahead + ": failed", LaunchStepState.Failed)
             : stage == VrLaunchStatus.Running ? new LaunchStep(step.Done, LaunchStepState.Done)
             : new LaunchStep(message, LaunchStepState.Current))];
+    }
+}
+
+// The launch progress window without its controls: the step now and the time so far. A failure stays
+// until the player closes it.
+internal sealed class LaunchProgressState
+{
+    private readonly Stopwatch watch = Stopwatch.StartNew();
+
+    public string Step { get; private set; } = "Saving launch settings…";
+    public bool Stopped { get; private set; }
+    public bool Finished { get; private set; } // The window closes.
+    public string Title => Stopped ? "GRID Autosport VR launch stopped" : "Launching GRID Autosport in VR";
+    public string Hint => Stopped ? "Close this message to return to the launcher." : "This closes when VR starts. You can hide it and let loading continue.";
+    public string Dismiss => Stopped ? "Close" : "Hide";
+    public string Elapsed => $"Elapsed: {(int)watch.Elapsed.TotalMinutes}:{watch.Elapsed.Seconds:00}";
+
+    public void Take(LaunchProgress update)
+    {
+        if (Stopped || Finished) return;
+        if (update.Finished) { Finished = true; return; }
+        Step = update.Message;
+        if (!update.Failed) return;
+        Stopped = true; watch.Stop();
     }
 }

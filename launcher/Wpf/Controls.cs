@@ -106,19 +106,13 @@ internal sealed class KeyButton : Button
         base.OnPreviewKeyDown(e);
         if (!Waiting) return;
         e.Handled = true; // Also from the button itself: Space and Enter are keys like any other now.
-        if (!e.IsRepeat) Take(e.Key switch { Key.System => e.SystemKey, Key.ImeProcessed => e.ImeProcessedKey, Key.DeadCharProcessed => e.DeadCharProcessedKey, _ => e.Key }, e.KeyboardDevice.Modifiers);
+        if (!e.IsRepeat) Take(e.Pressed(), e.KeyboardDevice.Modifiers);
     }
 
-    // Windows sends F10, and every key pressed with Alt, as a system key: e.Key is then only Key.System.
     internal void Take(Key key, ModifierKeys held)
     {
-        var code = key switch
-        {
-            Key.LeftCtrl or Key.RightCtrl => VirtualKey.Control, Key.LeftAlt or Key.RightAlt => VirtualKey.Menu, Key.LeftShift or Key.RightShift => VirtualKey.Shift,
-            _ => KeyInterop.VirtualKeyFromKey(key),
-        };
         var modifiers = (held.HasFlag(ModifierKeys.Control) ? 1 : 0) | (held.HasFlag(ModifierKeys.Alt) ? 2 : 0) | (held.HasFlag(ModifierKeys.Shift) ? 4 : 0);
-        if (Pressed is null || Pressed(code, modifiers)) Wait(false);
+        if (Pressed is null || Pressed(key.Code(), modifiers)) Wait(false);
     }
 
     private void Wait(bool value)
@@ -176,6 +170,17 @@ internal static class Editors
         e.Handled = true;
         (System.Windows.Media.VisualTreeHelper.GetParent(list) as UIElement)?.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent, Source = list });
     }));
+
+    // Windows sends F10, and every key pressed with Alt, as a system key: e.Key is then only Key.System.
+    internal static Key Pressed(this KeyEventArgs e) =>
+        e.Key switch { Key.System => e.SystemKey, Key.ImeProcessed => e.ImeProcessedKey, Key.DeadCharProcessed => e.DeadCharProcessedKey, _ => e.Key };
+
+    // Its virtual-key code: Shift, Ctrl and Alt without their side.
+    internal static int Code(this Key key) => key switch
+    {
+        Key.LeftCtrl or Key.RightCtrl => VirtualKey.Control, Key.LeftAlt or Key.RightAlt => VirtualKey.Menu, Key.LeftShift or Key.RightShift => VirtualKey.Shift,
+        _ => KeyInterop.VirtualKeyFromKey(key),
+    };
 
     internal static string Id(this Selector list) => (list.SelectedItem as Choice)?.Id ?? "";
 

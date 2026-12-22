@@ -129,28 +129,70 @@ internal sealed class KeyCells : Panel
     }
 }
 
-// Ten cells, filled up to Share: the seconds of the last session that held the headset's rate.
+// Cells filled up to Share: the seconds of the last session that held the headset's rate, or the steps
+// done of the binding wizard.
 internal sealed class RateBar : FrameworkElement
 {
-    private const int Cells = 10;
     private const double Gap = 3;
+    public static readonly DependencyProperty CellsProperty = DependencyProperty.Register(nameof(Cells), typeof(int), typeof(RateBar),
+        new FrameworkPropertyMetadata(10, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty ShareProperty = DependencyProperty.Register(nameof(Share), typeof(double), typeof(RateBar),
         new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty FillProperty = DependencyProperty.Register(nameof(Fill), typeof(Brush), typeof(RateBar),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty EmptyProperty = DependencyProperty.Register(nameof(Empty), typeof(Brush), typeof(RateBar),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty EdgeProperty = DependencyProperty.Register(nameof(Edge), typeof(Brush), typeof(RateBar),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    public int Cells { get => (int)GetValue(CellsProperty); set => SetValue(CellsProperty, value); }
     public double Share { get => (double)GetValue(ShareProperty); set => SetValue(ShareProperty, value); }
     public Brush? Fill { get => (Brush?)GetValue(FillProperty); set => SetValue(FillProperty, value); }
     public Brush? Empty { get => (Brush?)GetValue(EmptyProperty); set => SetValue(EmptyProperty, value); }
+    public Brush? Edge { get => (Brush?)GetValue(EdgeProperty); set => SetValue(EdgeProperty, value); }
 
-    internal static int Filled(double share) => (int)Math.Clamp(Math.Floor(share * Cells + 1e-9), 0, Cells); // Rounded down: a full bar held every second.
+    internal static int Filled(double share, int cells = 10) => (int)Math.Clamp(Math.Floor(share * cells + 1e-9), 0, cells); // Rounded down: a full bar held every second.
 
     protected override void OnRender(DrawingContext context)
     {
         var width = (ActualWidth - Gap * (Cells - 1)) / Cells;
         if (width <= 0) return;
+        var edge = Edge is null ? null : new Pen(Edge, 1);
         for (var i = 0; i < Cells; ++i)
-            context.DrawRectangle(i < Filled(Share) ? Fill : Empty, null, new(i * (width + Gap), 0, width, ActualHeight));
+            context.DrawRectangle(i < Filled(Share, Cells) ? Fill : Empty, edge, new(i * (width + Gap), 0, width, ActualHeight));
+    }
+}
+
+// An input axis as it is now, drawn at once and never animated, with a mark where it rests: in the
+// middle, or at the left end for a trigger (Positive). The number beside it says the same.
+internal sealed class AxisMeter : FrameworkElement
+{
+    public static readonly DependencyProperty ValueProperty = Affects(nameof(Value), typeof(double?));
+    public static readonly DependencyProperty TrackProperty = Affects(nameof(Track), typeof(Brush)), FillProperty = Affects(nameof(Fill), typeof(Brush)),
+        RestProperty = Affects(nameof(Rest), typeof(Brush)), EdgeProperty = Affects(nameof(Edge), typeof(Brush));
+    public double? Value { get => (double?)GetValue(ValueProperty); set => SetValue(ValueProperty, value); } // -1 to 1; null: no such axis.
+    public Brush? Track { get => (Brush?)GetValue(TrackProperty); set => SetValue(TrackProperty, value); }
+    public Brush? Fill { get => (Brush?)GetValue(FillProperty); set => SetValue(FillProperty, value); }
+    public Brush? Rest { get => (Brush?)GetValue(RestProperty); set => SetValue(RestProperty, value); }
+    public Brush? Edge { get => (Brush?)GetValue(EdgeProperty); set => SetValue(EdgeProperty, value); }
+    public bool Positive { get; set; }
+
+    private static DependencyProperty Affects(string name, Type type) => DependencyProperty.Register(name, type, typeof(AxisMeter),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    // The filled part, from its left end to its right one.
+    internal static (double Left, double Right) Filled(double value, bool positive, double width)
+    {
+        var rest = positive ? 0 : width / 2;
+        var now = (positive ? Math.Clamp(value, 0, 1) : (Math.Clamp(value, -1, 1) + 1) / 2) * width;
+        return (Math.Min(rest, now), Math.Max(rest, now));
+    }
+
+    protected override void OnRender(DrawingContext context)
+    {
+        context.DrawRectangle(Track, Edge is null ? null : new Pen(Edge, 1), new(RenderSize));
+        if (Value is not { } value) return;
+        var (left, right) = Filled(value, Positive, ActualWidth);
+        context.DrawRectangle(Fill, null, new(left, 0, right - left, ActualHeight));
+        context.DrawRectangle(Rest, null, new(Positive ? 0 : Math.Round(ActualWidth / 2) - 1, 0, 2, ActualHeight));
     }
 }

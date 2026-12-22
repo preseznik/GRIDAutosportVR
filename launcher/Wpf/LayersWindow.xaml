@@ -1,0 +1,26 @@
+<w:DialogWindow x:Class="GRIDAutosportVR.Wpf.LayersWindow" x:ClassModifier="internal"
+         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:w="clr-namespace:GRIDAutosportVR.Wpf"
+         Width="580" Height="460" MinWidth="460" MinHeight="360">
+    <w:DialogWindow.Footer>
+        <DockPanel>
+            <Button x:Name="CloseVrCompatibility" DockPanel.Dock="Right" Content="Close" MinWidth="92" IsCancel="True"/>
+            <Button x:Name="ReenableLayer" Content="Re-enable selected" HorizontalAlignment="Left"/>
+        </DockPanel>
+    </w:DialogWindow.Footer>
+    <DockPanel>
+        <TextBlock x:Name="LayerBypassSummary" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,12"/>
+        <TextBlock x:Name="Note" DockPanel.Dock="Bottom" Style="{StaticResource Hint}" Margin="0,12,0,0"/>
+        <ListBox x:Name="RememberedLayerBypasses" Style="{StaticResource Rows}" AutomationProperties.Name="Remembered layer bypasses">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Margin="0,8">
+                        <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Consequence}" TextWrapping="Wrap" FontSize="13" Opacity=".8"/>
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</w:DialogWindow>

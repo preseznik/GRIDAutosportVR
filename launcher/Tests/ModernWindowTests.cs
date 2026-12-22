@@ -16,8 +16,8 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 // The new launcher window (Wpf\), shown off-screen without taking the focus: its pages against the saved
-// settings (ModernPagesTests.cs), its buttons and status in every state, and pictures of it in
-// OUTPUT\modern-*.png.
+// settings (ModernPagesTests.cs), the windows it opens (ModernDialogTests.cs), its buttons and status in
+// every state, and pictures of it in OUTPUT\modern-*.png.
 internal static partial class ModernWindowTests
 {
     private static Action<bool, string>? report;
@@ -36,7 +36,6 @@ internal static partial class ModernWindowTests
     {
         report = check;
         var context = SynchronizationContext.Current;
-        var modern = LauncherAppearance.Modern;
         File.Delete(LauncherSettings.SettingsPath); File.Delete(LauncherSettings.WindowPath); File.Delete(HeadsetResolution.StorePath);
         var app = ModernLauncher.Create();
         app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -57,6 +56,7 @@ internal static partial class ModernWindowTests
             States(game);
             WindowFile();
             Launch(output, game);
+            Dialogs(output);
             Pictures(app, output, game);
         }
         finally
@@ -64,7 +64,6 @@ internal static partial class ModernWindowTests
             foreach (Window window in app.Windows) window.Close();
             app.Shutdown();
             SynchronizationContext.SetSynchronizationContext(context);
-            LauncherAppearance.Modern = modern;
             File.Delete(LauncherSettings.SettingsPath); File.Delete(HudPlacementFile.FilePath); File.Delete(LauncherSettings.WindowPath); File.Delete(HeadsetResolution.StorePath); File.Delete(VrPerformance.StorePath);
         }
     }
@@ -86,9 +85,10 @@ internal static partial class ModernWindowTests
         public override bool Confirm(string question, string title) { ++Asked; Question = question; return Yes; }
         public override bool ShowAdvanced() { ++Asked; Question = "Advanced"; return Yes; }
         public override bool DrivingControls() { Question = "Driving controls"; return Yes; }
-        public override void LiveInput() => Question = "Live input";
+        public override void LiveInput(IReadOnlyList<DrivingBinding> bindings) => Question = "Live input";
         public override DrivingBinding? Button(string action) { Question = action; return Bound; }
         public override void LayerBypasses() => Question = "Layers";
+        protected override bool Show(DialogWindow window) => throw new InvalidOperationException("No answer to " + window.Heading);
         public override bool CreateCareer(ProfileStore store) { store.Create("Second", CareerStart.Fresh); return true; }
         public override ILaunchProgress LaunchProgress() => new NoProgress();
     }
@@ -126,8 +126,9 @@ internal static partial class ModernWindowTests
         return done();
     }
 
+    // By name in the window's file too: what was never shown is in no tree yet.
     private static T Find<T>(DependencyObject root, string name) where T : FrameworkElement =>
-        Descendants(root).OfType<T>().FirstOrDefault(element => element.Name == name) ?? throw new InvalidOperationException("The new window has no " + name);
+        Descendants(root).OfType<T>().FirstOrDefault(element => element.Name == name) ?? (root as FrameworkElement)?.FindName(name) as T ?? throw new InvalidOperationException("The new window has no " + name);
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {
@@ -379,7 +380,7 @@ internal static partial class ModernWindowTests
     private static LauncherActions Actions(ModernWindow window) => window.Launcher.Actions() with { LaunchVr = true, LaunchDesktop = true, CheckHeadset = true };
 
     // Texts, buttons and editors that do not fit: past the window's edge, or cut off by their own place.
-    private static string[] Overflowing(ModernWindow window) =>
+    private static string[] Overflowing(Window window) =>
         [.. Descendants(window).OfType<FrameworkElement>().Where(element => element.IsVisible && element is TextBlock or ButtonBase or Selector or NumberEditor)
             .Where(element => element.TransformToAncestor(window).TransformBounds(new Rect(element.RenderSize)) is var box && (box.Left < -1 || box.Right > window.ActualWidth + 1) ||
                               element is not TextBlock { TextTrimming: not TextTrimming.None } && LayoutInformation.GetLayoutClip(element) is not null)

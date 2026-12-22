@@ -1,0 +1,23 @@
+<w:DialogWindow x:Class="GRIDAutosportVR.Wpf.CalibrationWindow" x:ClassModifier="internal"
+         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:w="clr-namespace:GRIDAutosportVR.Wpf"
+         Width="560" SizeToContent="Height" ResizeMode="NoResize" Scrolls="True">
+    <w:DialogWindow.Footer>
+        <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="Apply" Style="{StaticResource Primary}" Content="Apply" MinWidth="92" Margin="0,0,10,0" IsDefault="True"/>
+                <Button Content="Cancel" MinWidth="92" IsCancel="True"/>
+            </StackPanel>
+            <Button x:Name="ResetCalibration" Content="Reset to 0% / 100%" HorizontalAlignment="Left"/>
+        </DockPanel>
+    </w:DialogWindow.Footer>
+    <StackPanel>
+        <TextBlock x:Name="Input" Style="{StaticResource Lead}" Margin="0,0,0,14"/>
+        <w:SettingRow Label="Axis direction"><ListBox x:Name="Direction" Style="{StaticResource Segments}"/></w:SettingRow>
+        <w:SettingRow Label="Deadzone"><w:ValueSlider x:Name="Deadzone" Suffix="%" Finest=".01"/></w:SettingRow>
+        <w:SettingRow Label="Sensitivity / saturation"><w:ValueSlider x:Name="Saturation" Suffix="%" Finest=".01"/></w:SettingRow>
+        <TextBlock x:Name="Problem" TextWrapping="Wrap" Foreground="{DynamicResource Accent}" Margin="0,2,0,8" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>
+        <TextBlock x:Name="Help" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+    </StackPanel>
+</w:DialogWindow>

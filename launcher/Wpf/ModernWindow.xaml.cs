@@ -98,15 +98,9 @@ internal sealed partial class ModernWindow : Window
     private void Edited(LauncherPage by)
     {
         var before = current;
-        Take(by.Apply(before));
+        current = by.Apply(before);
         Presets.Edited(before, current);
         launcher.ChoiceEdited();
-    }
-
-    private void Take(Choices choices)
-    {
-        current = choices;
-        LauncherAppearance.Modern = choices.ModernInterface; // For the Windows Forms windows this one still opens.
     }
 
     // One key at a time is being changed; until it is, nothing else may start.

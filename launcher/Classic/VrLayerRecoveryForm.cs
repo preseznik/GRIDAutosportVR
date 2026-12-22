@@ -4,28 +4,28 @@ namespace GRIDAutosportVR;
 // working, default to Cancel, and remember only by choice. See VrApiLayers.cs.
 internal sealed class VrLayerRecoveryForm : LauncherForm
 {
-    private readonly CheckBox remember = new() { Text = "Remember for this GRID Autosport VR installation", Name = "RememberLayerBypass", AutoSize = true };
+    private readonly CheckBox remember = new() { Text = VrLayerRecovery.RememberLabel, Name = "RememberLayerBypass", AutoSize = true };
     internal Control Content { get; }
     internal bool RememberChoice => remember.Checked;
 
     internal VrLayerRecoveryForm(VrLayerRecovery request)
     {
-        Text = "VR compatibility"; Font = new Font("Segoe UI", 10);
+        Text = VrApiLayers.WindowTitle; Font = new Font("Segoe UI", 10);
         AutoScaleMode = AutoScaleMode.Dpi; AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink; AutoScroll = true;
         MaximumSize = Screen.PrimaryScreen?.WorkingArea.Size ?? Size.Empty;
         FormBorderStyle = FormBorderStyle.FixedDialog; StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false;
         MinimizeBox = MaximizeBox = false;
         var layout = new TableLayoutPanel { AutoSize = true, Padding = new Padding(20), ColumnCount = 1 };
         Label Line(string text, string name = "") => new() { Text = text, Name = name, AutoSize = true, MaximumSize = new Size(560, 0), UseMnemonic = false };
-        var title = Line("An OpenXR layer is preventing VR from starting", "LayerFailureTitle"); title.Font = new Font(Font, FontStyle.Bold);
+        var title = Line(VrLayerRecovery.Heading, "LayerFailureTitle"); title.Font = new Font(Font, FontStyle.Bold);
         layout.Controls.Add(title);
-        var consequences = Line(string.Join("\n\n", request.Layers.Select(layer => layer.DisplayName + ": " + layer.Consequence)), "LayerConsequences");
+        var consequences = Line(request.Consequences, "LayerConsequences");
         consequences.Margin = new Padding(3, 12, 3, 12); layout.Controls.Add(consequences);
-        layout.Controls.Add(Line("Retry with these layers disabled for GRID Autosport VR? Other applications keep their current settings."));
+        layout.Controls.Add(Line(VrLayerRecovery.Question));
         remember.Margin = new Padding(3, 12, 3, 6); layout.Controls.Add(remember);
-        layout.Controls.Add(Line("Remembered choices can be removed in Settings → VR compatibility."));
+        layout.Controls.Add(Line(VrLayerRecovery.RememberNote));
         var details = new TextBox { Name = "LayerFailureDetails", Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false,
-            Width = 560, Height = 150, Visible = false, Text = request.Message + "\r\n\r\n" + request.Report };
+            Width = 560, Height = 150, Visible = false, Text = request.Details };
         layout.Controls.Add(details);
         var buttons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0, 16, 0, 0) };
         var retry = new Button { Text = "Disable and retry", Name = "RetryWithoutLayers", AutoSize = true, DialogResult = DialogResult.OK, Padding = new Padding(8, 3, 8, 3) };
@@ -53,7 +53,7 @@ internal sealed class VrCompatibilityForm : LauncherForm
 
     internal VrCompatibilityForm()
     {
-        Text = "VR compatibility"; Font = new Font("Segoe UI", 10); AutoScaleMode = AutoScaleMode.Dpi;
+        Text = VrApiLayers.WindowTitle; Font = new Font("Segoe UI", 10); AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(580, 340); MinimumSize = new Size(460, 300);
         StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false; MinimizeBox = MaximizeBox = false;
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 4 };
@@ -61,8 +61,7 @@ internal sealed class VrCompatibilityForm : LauncherForm
         foreach (var size in new[] { SizeType.AutoSize, SizeType.Percent, SizeType.AutoSize, SizeType.AutoSize })
             layout.RowStyles.Add(new(size, size == SizeType.Percent ? 100 : 0));
         layout.Controls.Add(summary, 0, 0); layout.Controls.Add(layers, 0, 1);
-        layout.Controls.Add(new Label { Text = "Changes apply to the next VR launch. Other applications are unaffected. A changed layer registration needs approval again if it still prevents VR from starting.",
-            AutoSize = true, MaximumSize = new Size(520, 0), UseMnemonic = false }, 0, 2);
+        layout.Controls.Add(new Label { Text = VrApiLayers.ListNote, AutoSize = true, MaximumSize = new Size(520, 0), UseMnemonic = false }, 0, 2);
         var buttons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0, 12, 0, 0) };
         var close = new Button { Text = "Close", Name = "CloseVrCompatibility", AutoSize = true, DialogResult = DialogResult.Cancel, Padding = reenable.Padding };
         buttons.Controls.AddRange([close, reenable]); layout.Controls.Add(buttons, 0, 3);
@@ -72,7 +71,7 @@ internal sealed class VrCompatibilityForm : LauncherForm
             if (layers.SelectedItem is not VrLayerBypass selected) return;
             try { VrApiLayers.Reenable(selected.LayerName); RefreshLayers(); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            { MessageBox.Show(this, error.Message, "VR compatibility", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+            { MessageBox.Show(this, error.Message, VrApiLayers.WindowTitle, MessageBoxButtons.OK, MessageBoxIcon.Error); }
         };
         Controls.Add(layout); CancelButton = close;
         RefreshLayers();
@@ -82,7 +81,7 @@ internal sealed class VrCompatibilityForm : LauncherForm
     {
         layers.Items.Clear();
         layers.Items.AddRange([.. VrApiLayers.Remembered()]);
-        summary.Text = layers.Items.Count == 0 ? "No OpenXR layers are disabled by remembered choices." : "Remembered OpenXR layer bypasses for this installation:";
+        summary.Text = VrApiLayers.ListSummary(layers.Items.Count);
         reenable.Enabled = false;
         if (layers.Items.Count > 0) layers.SelectedIndex = 0;
     }

@@ -1,0 +1,27 @@
+<w:DialogWindow x:Class="GRIDAutosportVR.Wpf.LayerRecoveryWindow" x:ClassModifier="internal"
+         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:w="clr-namespace:GRIDAutosportVR.Wpf"
+         Width="620" SizeToContent="Height" ResizeMode="NoResize" Scrolls="True">
+    <w:DialogWindow.Footer>
+        <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="RetryWithoutLayers" Style="{StaticResource Primary}" Content="Disable and retry" Margin="0,0,10,0"/>
+                <Button x:Name="CancelLayerRecovery" Content="Cancel" MinWidth="92" IsCancel="True"/>
+            </StackPanel>
+            <Button x:Name="ShowLayerDetails" Content="Show details" HorizontalAlignment="Left"/>
+        </DockPanel>
+    </w:DialogWindow.Footer>
+    <StackPanel>
+        <DockPanel>
+            <w:FlagMark DockPanel.Dock="Left" Flag="Yellow" VerticalAlignment="Top" Margin="0,3,14,0"/>
+            <StackPanel>
+                <TextBlock x:Name="LayerConsequences" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock x:Name="Question" TextWrapping="Wrap" Margin="0,10,0,10"/>
+                <CheckBox x:Name="RememberLayerBypass"/>
+                <TextBlock x:Name="RememberNote" Style="{StaticResource Hint}" Margin="0,2,0,0"/>
+            </StackPanel>
+        </DockPanel>
+        <TextBox x:Name="LayerFailureDetails" Style="{StaticResource Report}" Height="180" Margin="0,16,0,0" Visibility="Collapsed" AutomationProperties.Name="Details"/>
+    </StackPanel>
+</w:DialogWindow>

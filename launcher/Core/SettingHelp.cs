@@ -54,6 +54,9 @@ internal static class SettingHelp
         [nameof(Choices.DesktopDisplay)] = "Fullscreen or a window for desktop Launch, at the resolution the game has. Game setting keeps the game's own choice.",
     };
 
+    // Before the Simple view's player sees every option for the first time.
+    public const string AdvancedTitle = "Switch to Advanced view", AdvancedQuestion = "This shows every launcher option.\nYour settings stay unchanged.";
+
     // Null for a setting whose own page explains it.
     public static string? For(string setting) => Texts.GetValueOrDefault(setting);
 

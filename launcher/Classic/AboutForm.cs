@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace GRIDAutosportVR;
 
 // Help / About (F1 or ? in the header), as GRID2VR: version and build, links, updates and the README.
@@ -24,39 +22,31 @@ internal sealed class AboutForm : LauncherForm
         var content = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(20), ColumnCount = 1 };
         content.ColumnStyles.Add(new(SizeType.Percent, 100)); about.Controls.Add(content);
         AddText(content, Branding.Title).Font = new Font(Font.FontFamily, 20, FontStyle.Bold);
-        AddText(content, $"Version {BuildInfo.Version} — {BuildInfo.Channel}").Name = "BuildVersion";
-        AddText(content, $"Build: {BuildInfo.Revision} — {BuildInfo.Built}").Name = "BuildDetails";
-        AddText(content, "Developed by Bohloney").Font = new Font(Font, FontStyle.Bold);
-        AddText(content, "Native stereo VR with head tracking for GRID Autosport, with a desktop launcher for direct Practice and Race sessions, driving controls, seat positions and redrawn cockpit textures.");
+        AddText(content, BuildInfo.VersionLine).Name = "BuildVersion";
+        AddText(content, BuildInfo.BuildLine).Name = "BuildDetails";
+        AddText(content, Branding.Developer).Font = new Font(Font, FontStyle.Bold);
+        AddText(content, Branding.Description);
         var links = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top, WrapContents = true };
         var read = new Button { Text = "Instructions", Name = "ShowInstructions", AutoSize = true };
         read.Click += (_, _) => tabs.SelectedTab = instructions;
         links.Controls.Add(read);
-        void Link(string text, string target)
+        foreach (var (label, address) in Branding.Pages)
         {
-            var button = new Button { Text = text, AutoSize = true, Tag = target };
-            button.Click += (_, _) =>
-            {
-                try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose(); }
-                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { MessageBox.Show(this, ex.Message, Branding.Title); }
-            };
+            var button = new Button { Text = label, AutoSize = true, Tag = address };
+            button.Click += (_, _) => { if (Branding.OpenPage(address) is { } problem) MessageBox.Show(this, problem, Branding.Title); };
             links.Controls.Add(button);
         }
-        Link("GitHub / report an issue", Branding.Repository + "/issues");
-        Link("Releases", Branding.Repository + "/releases");
         content.Controls.Add(links);
-        updates = new UpdatesPanel(gameFolder, releaseCheck); content.Controls.Add(updates);
-        updates.SetIdle(sessionIdle);
+        updates = new UpdatesPanel(gameFolder, sessionIdle, releaseCheck); content.Controls.Add(updates);
         Shown += async (_, _) => await updates.Start(forceCheck: checkNow);
 
-        var readme = Path.Combine(AppContext.BaseDirectory, "README.md");
         var body = new RichTextBox
         {
             Name = "InstructionText", AccessibleName = "Instructions", Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.None,
             DetectUrls = true, ScrollBars = RichTextBoxScrollBars.Vertical,
-            Text = File.Exists(readme) ? File.ReadAllText(readme) : "README.md is not beside the launcher. See " + Branding.Repository + ".",
+            Text = Branding.Instructions(),
         };
-        body.LinkClicked += (_, e) => { try { Process.Start(new ProcessStartInfo(e.LinkText!) { UseShellExecute = true })?.Dispose(); } catch (System.ComponentModel.Win32Exception) { } };
+        body.LinkClicked += (_, e) => Branding.OpenPage(e.LinkText!);
         instructions.Controls.Add(body);
 
         var close = new Button { Text = "Close", Name = "CloseAbout", AutoSize = true, DialogResult = DialogResult.Cancel };

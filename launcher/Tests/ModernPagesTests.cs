@@ -57,10 +57,10 @@ internal static partial class ModernWindowTests
             Check(LauncherSettings.Load() == sample with { LaunchMode = "Practice" } && !Find<Button>(window, "SaveSettings").IsEnabled && window.Notice == "Settings saved for the next launch.");
             // Opening every page edits nothing.
             foreach (var page in new[] { "Graphics", "Controls", "Settings", "Profile", "Session" }) Go(window, page);
-            Check(Shown(window) == sample with { LaunchMode = "Practice" } && !Find<Button>(window, "SaveSettings").IsEnabled && !LauncherAppearance.Modern);
+            Check(Shown(window) == sample with { LaunchMode = "Practice" } && !Find<Button>(window, "SaveSettings").IsEnabled);
             Go(window, "Settings");
             Press(Find<Button>(window, "LauncherDefaults"));
-            Check(Shown(window) == new Choices() && LauncherAppearance.Modern && Find<Button>(window, "SaveSettings").IsEnabled && window.Notice.StartsWith("Launcher defaults restored."));
+            Check(Shown(window) == new Choices() && Find<Button>(window, "SaveSettings").IsEnabled && window.Notice.StartsWith("Launcher defaults restored."));
 
             // Settings changed by the launcher itself, on an open page and on a closed one.
             ((ILauncherView)window).ShowHudPlacement(new(2m, 80, 5, -10));
@@ -150,7 +150,7 @@ internal static partial class ModernWindowTests
     }
 
     private static bool Enabled(ModernWindow window, string name) => Find<FrameworkElement>(window, name).IsEnabled;
-    private static string Text(ModernWindow window, string name) => Find<TextBlock>(window, name).Text;
+    private static string Text(Window window, string name) => Find<TextBlock>(window, name).Text;
 
     private static void EditingSession()
     {
@@ -443,12 +443,11 @@ internal static partial class ModernWindowTests
             by.Switch("DiagnosticLogging", c => c with { DiagnosticLogging = true });
             by.Switch("PerformanceDisplay", c => c with { PerformanceDisplay = true });
             by.Switch("ModernInterface", c => c with { ModernInterface = false });
-            Check(!LauncherAppearance.Modern);
             by.Save();
             Press(Find<Button>(window, "BrowseGame")); Check(Asked(window).Question == "Game folder");
             Press(Find<Button>(window, "ManageLayers")); Check(Asked(window).Question == "Layers");
         }
-        finally { window.Close(); Forget(); LauncherAppearance.Modern = true; }
+        finally { window.Close(); Forget(); }
     }
 
     private static void Careers()

@@ -14,7 +14,7 @@ internal sealed partial class DrivingEditors : SettingsPart
         };
         OpenLiveInput.Click += (_, _) =>
         {
-            try { Host.Dialogs.LiveInput(); }
+            try { Host.Dialogs.LiveInput(DrivingControls.Load().Bindings); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Host.Notice = "Live input: " + error.Message; }
         };
     }

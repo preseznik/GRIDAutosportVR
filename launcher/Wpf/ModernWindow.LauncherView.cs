@@ -29,7 +29,7 @@ internal sealed partial class ModernWindow : ILauncherView, IPageHost
     // Choices that no editor made.
     private void Show(Choices choices)
     {
-        Take(choices);
+        current = choices;
         page.Show(choices);
         ShowState();
     }

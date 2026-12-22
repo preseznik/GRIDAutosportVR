@@ -114,14 +114,14 @@ internal static class DrivingCaptureTests
 
         var saved = new DrivingBinding { Device = shifter.Name, DeviceId = shifter.Id, DeviceType = shifter.Product, Input = "di_button_2", Action = "Gear 1" };
         var keyboard = new DrivingBinding { Device = "Keyboard", DeviceId = "keyboard", DeviceType = "keyboard", Input = "vk_code_0x41", Action = "Gear 1" };
-        Check(DrivingInputMonitor.MissingDevices([saved, saved with { Action = "Gear 2" }, keyboard], [wheel]).Count == 1, "monitor lists missing saved device once, excluding keyboard");
-        Check(DrivingInputMonitor.MissingDevices([saved], [shifter with { Id = shifter.Id.ToLowerInvariant(), Product = shifter.Product.ToLowerInvariant() }]).Count == 0, "monitor identity match is case insensitive");
-        Check(DrivingInputMonitor.MissingDevices([saved], [shifter with { Product = wheel.Product }]).Count == 1, "compatibility mode mismatch remains visible");
-        Check(DrivingInputMonitor.ButtonsText(wheel, chatter) == "127", "monitor shows all 128 DirectInput buttons");
+        Check(LiveInput.MissingDevices([saved, saved with { Action = "Gear 2" }, keyboard], [wheel]).Count == 1, "monitor lists missing saved device once, excluding keyboard");
+        Check(LiveInput.MissingDevices([saved], [shifter with { Id = shifter.Id.ToLowerInvariant(), Product = shifter.Product.ToLowerInvariant() }]).Count == 0, "monitor identity match is case insensitive");
+        Check(LiveInput.MissingDevices([saved], [shifter with { Product = wheel.Product }]).Count == 1, "compatibility mode mismatch remains visible");
+        Check(LiveInput.ButtonsText(wheel, chatter) == "127", "monitor shows all 128 DirectInput buttons");
         var xboxSample = rest.Copy(); xboxSample.Buttons[12] = 1;
-        Check(DrivingInputMonitor.ButtonsText(xbox, xboxSample) == "button a", "monitor labels Xbox buttons");
-        Check(DrivingInputMonitor.HatsText(diagonal).Contains("0: 45°", StringComparison.Ordinal), "monitor retains exact POV diagonal angle");
-        Check(DrivingInputMonitor.ButtonsText(wheel, missing) == "Disconnected", "monitor clears stale disconnected state");
+        Check(LiveInput.ButtonsText(xbox, xboxSample) == "button a", "monitor labels Xbox buttons");
+        Check(LiveInput.HatsText(wheel, diagonal).Contains("0: 45°", StringComparison.Ordinal), "monitor retains exact POV diagonal angle");
+        Check(LiveInput.ButtonsText(wheel, missing) == "Disconnected", "monitor clears stale disconnected state");
         Check(DrivingInput.FeedbackMessage(xbox, 1).StartsWith("Rumbling", StringComparison.Ordinal) &&
               DrivingInput.FeedbackMessage(wheel, 1).Contains("force-feedback shake", StringComparison.Ordinal), "feedback test names rumble and wheel force feedback");
         Check(DrivingInput.FeedbackMessage(wheel, -1).Contains("no force feedback", StringComparison.Ordinal) &&

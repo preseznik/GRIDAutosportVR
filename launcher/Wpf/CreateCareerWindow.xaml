@@ -1,0 +1,25 @@
+<w:DialogWindow x:Class="GRIDAutosportVR.Wpf.CreateCareerWindow" x:ClassModifier="internal"
+         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:w="clr-namespace:GRIDAutosportVR.Wpf"
+         Title="Create new profile" Heading="Create new profile" Width="560" SizeToContent="Height" ResizeMode="NoResize" Scrolls="True">
+    <w:DialogWindow.Footer>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="Create" Style="{StaticResource Primary}" Content="Create" MinWidth="92" Margin="0,0,10,0" IsDefault="True"/>
+            <Button Content="Cancel" MinWidth="92" IsCancel="True"/>
+        </StackPanel>
+    </w:DialogWindow.Footer>
+    <StackPanel>
+        <w:SettingRow Label="Profile name">
+            <StackPanel>
+                <TextBox x:Name="ProfileName" MaxLength="24"/>
+                <TextBlock x:Name="Rule" Style="{StaticResource Hint}" Margin="0,4,0,6"/>
+            </StackPanel>
+        </w:SettingRow>
+        <w:SettingRow Label="Career">
+            <StackPanel x:Name="Starts" Margin="0,2,0,8"/>
+        </w:SettingRow>
+        <TextBlock x:Name="Problem" TextWrapping="Wrap" Foreground="{DynamicResource Accent}" Margin="0,2,0,8" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>
+        <TextBlock x:Name="Notes" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
+    </StackPanel>
+</w:DialogWindow>
