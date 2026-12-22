@@ -56,6 +56,7 @@ internal sealed class GraphicsPresetEditor
 
     // The preset the choices match, and its explanation.
     public static string PresetId(Choices choices) => GraphicsCatalog.PresetId(choices.GraphicsQuality, choices.VrMsaa, choices.VrRenderScale);
+    public static string PresetName(Choices choices) => Presets.First(preset => preset.Id == PresetId(choices)).Label;
     public static string Explain(string presetId) => presetId switch
     {
         GraphicsCatalog.GameSettings => "The quality and anti-aliasing you chose in GRID Autosport. The launcher does not change them.",

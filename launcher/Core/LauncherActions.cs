@@ -1,5 +1,9 @@
 namespace GRIDAutosportVR;
 
+// The state at a glance. Green: ready or running. Yellow: something needs the player first. Red: the
+// launch failed. Chequered: the session finished and the original files are back.
+internal enum LauncherFlag { Green, Yellow, Red, Chequered }
+
 // What a launcher window offers now, with its status line: from the launcher's state and the choices
 // shown. Every window enables its controls from this record.
 internal sealed record LauncherActions
@@ -13,6 +17,7 @@ internal sealed record LauncherActions
     public string VrDescription { get; init; } = "";
     public bool Save { get; init; }
     public bool Recover { get; init; }
+    public bool ChooseGame { get; init; }          // No usable game folder yet.
     public bool SessionRunning { get; init; }
     public bool EndSession { get; init; }
     public bool CheckHeadset { get; init; }
@@ -25,7 +30,10 @@ internal sealed record LauncherActions
     public bool RemoveCockpitTextures { get; init; }
     public bool ChangeProfile { get; init; }
     public string SessionSummary { get; init; } = "";
-    public string Status { get; init; } = "";
+    public string Status { get; init; } = "";      // One line with everything.
+    public LauncherFlag Flag { get; init; }        // Or in three parts: a flag, its headline and the detail.
+    public string Headline { get; init; } = "";
+    public string Detail { get; init; } = "";
 
     public static LauncherActions For(LauncherController launcher, Choices choices, bool capturingShortcut)
     {
@@ -41,6 +49,8 @@ internal sealed record LauncherActions
         var problem = launcher.RecoveryError ?? Installation.VrLaunchProblem(folder, launcher.ProbePath, launcher.RendererPath) ?? SessionProblem(choices, catalog);
         var textures = idle && !launcher.CockpitTextureBusy;
         var chosenEvent = idle && mode != "Normal" && catalog.Cars.Count > 0;
+        var status = StatusText(launcher, choices, valid, playLease, pending, problem);
+        var (flag, headline, detail) = Signal(launcher, status, valid, playLease, problem);
         return new()
         {
             Editable = editable,
@@ -52,6 +62,7 @@ internal sealed record LauncherActions
             VrDescription = problem ?? "Start GRID Autosport in VR.",
             Save = idle && choices != launcher.Saved,
             Recover = idle && playLease,
+            ChooseGame = idle && !valid,
             SessionRunning = launcher.Supervising,
             EndSession = launcher.Supervising && !launcher.Ending,
             CheckHeadset = idle && File.Exists(launcher.ProbePath),
@@ -64,7 +75,8 @@ internal sealed record LauncherActions
             RemoveCockpitTextures = textures && launcher.CockpitTexturesInstalled,
             ChangeProfile = idle && !pending,
             SessionSummary = Summary(choices, catalog),
-            Status = StatusText(launcher, choices, valid, playLease, pending, problem),
+            Status = status,
+            Flag = flag, Headline = headline, Detail = detail,
         };
     }
 
@@ -103,7 +115,28 @@ internal sealed record LauncherActions
         if (pending) return "A VR benchmark session is pending. Restore it with bridge/run.py --restore before launching.";
         if (!valid) return launcher.GameFolder is null ? "Choose your GRID Autosport folder in Settings → Paths and runtime." : Installation.FolderProblem(launcher.GameFolder);
         if (problem is not null) return problem;
-        return Installation.UntestedNotice(launcher.GameFolder) is { } untested ? untested + " Connect your headset, then choose Launch VR."
-            : "Ready. Connect your headset, then choose Launch VR.";
+        return Installation.UntestedNotice(launcher.GameFolder) is { } untested ? untested + " " + Connect : "Ready. " + Connect;
+    }
+    private const string Connect = "Connect your headset, then choose Launch VR.";
+
+    private static (LauncherFlag Flag, string Headline, string Detail) Signal(LauncherController launcher, string status, bool valid, bool playLease, string? problem)
+    {
+        if (launcher.Supervising)
+        {
+            if (launcher.Ending) return (LauncherFlag.Green, "Ending the session", status);
+            if (launcher.LaunchStatus is { Stage: VrLaunchStatus.Running }) return (LauncherFlag.Green, launcher.DesktopSession ? "The game is running" : "VR is running", status);
+            return (LauncherFlag.Green, "Launching", launcher.LaunchStatus?.Message ?? (launcher.DesktopSession ? "Preparing the game files…" : "Checking the headset…"));
+        }
+        if (launcher.Recovering) return (LauncherFlag.Yellow, "Restoring the original files", "The launcher checks and restores each file it changed.");
+        if (launcher.CheckingHeadset) return (LauncherFlag.Green, "Checking the headset", "Wait for the OpenXR check to finish.");
+        if (launcher.RecoveryError is not null || playLease) return (LauncherFlag.Yellow, "Original files need restoring", status);
+        if (!valid) return (LauncherFlag.Yellow, "Choose your game folder", status);
+        if (problem is not null) return (LauncherFlag.Yellow, "Cannot launch VR yet", problem);
+        return launcher.Outcome switch
+        {
+            LaunchOutcome.Finished => (LauncherFlag.Chequered, "Session finished", "The original game files are restored."),
+            LaunchOutcome.Failed => (LauncherFlag.Red, launcher.LaunchStage == VrLaunchStatus.Running ? "The session ended with an error" : "The launch failed", "The original game files are restored."),
+            _ => (LauncherFlag.Green, "Ready", status.StartsWith("Ready. ", StringComparison.Ordinal) ? Connect : status),
+        };
     }
 }

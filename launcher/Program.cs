@@ -5,7 +5,7 @@ namespace GRIDAutosportVR;
 
 internal static class Program
 {
-    private const string Usage = "Usage: GRIDAutosportVR.exe [--inspect] [--game-dir FOLDER] | --play-vr --game-dir FOLDER [--xr-layer-bypass B64] [--remember-xr-layers B64] | --restore-play --game-dir FOLDER | --self-test [OUTPUT]" +
+    private const string Usage = "Usage: GRIDAutosportVR.exe [--modern] [--game-dir FOLDER] | --inspect [--game-dir FOLDER] | --play-vr --game-dir FOLDER [--xr-layer-bypass B64] [--remember-xr-layers B64] | --restore-play --game-dir FOLDER | --self-test [OUTPUT]" +
         " | --discover OUTPUT | --end-session --game-dir FOLDER | --write-session --game-dir FOLDER [--settings FILE] OUTPUT | --write-input-maps --game-dir FOLDER --controls FILE OUTPUT | --write-car-list OUTPUT | (--check-install | --check-uninstall) --game FOLDER --error-log FILE";
 
     [STAThread]
@@ -55,7 +55,8 @@ internal static class Program
         var play = args.Length > 0 && args[0] == "--play-vr";
         var playDesktop = args.Length > 0 && args[0] == "--play-desktop";
         var restore = args.Length > 0 && args[0] == "--restore-play";
-        var options = inspect || play || playDesktop || restore ? args[1..] : args;
+        var modern = args.Length > 0 && args[0] == "--modern"; // The new launcher window, for this start.
+        var options = inspect || play || playDesktop || restore || modern ? args[1..] : args;
         // Launch VR after the OpenXR layer prompt: the layers the player chose to disable (VrApiLayers.cs).
         IReadOnlyList<VrLayerBypass> approved = [], remember = [];
         try
@@ -90,6 +91,7 @@ internal static class Program
             if (inspect) return Inspect(folder, probe, renderer);
             ApplicationConfiguration.Initialize();
             Application.SetColorMode(SystemColorMode.System);
+            if (modern) return Wpf.ModernLauncher.Run(folder, probe, renderer);
             using var window = new MainForm(folder, probe, renderer);
             Application.Run(window);
             return 0;

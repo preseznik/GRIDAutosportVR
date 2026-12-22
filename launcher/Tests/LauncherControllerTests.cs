@@ -380,12 +380,11 @@ internal static class LauncherControllerTests
         Check(window == new LauncherWindow(1000, 700, true, false, "Session|VR HUD"));
     }
 
-    // Every launcher choice survives the Classic window: shown, edited, saved and read back.
-    internal static void ClassicKeepsEveryChoice(Action<bool, string> check)
+    // Every launcher choice with another value than its default.
+    internal static Choices EveryChoice()
     {
-        report = check;
         var button = new DrivingBinding { Action = "Recenter", Device = "Wheel", DeviceId = "{6F1D2B60-D5A0-11CF-BFC7-444553540000}", DeviceType = "{C262046D-0000-0000-0000-504944564944}", Input = "di_button_3" };
-        var sample = new Choices(HudFollowView: true, ModernInterface: false, VrRenderScale: 135, RecenterKey: 120, RecenterModifiers: 5, KeepHorizonLevel: false,
+        return new Choices(HudFollowView: true, ModernInterface: false, VrRenderScale: 135, RecenterKey: 120, RecenterModifiers: 5, KeepHorizonLevel: false,
             LaunchMode: "Race", Car: "r8l", Track: "circuits/brands_hatch/route_0", Laps: 9, Opponents: 4, OpponentCars: "mixed", VrCockpit: false,
             HudShow: false, HudDial: false, HudMinimap: false, HudCounters: false, HudPositions: false, HudDistance: 2.35m, ScreenDistance: 3.5m, Intro3D: true, RecenterDevice: button,
             NewCockpitTextures: true, SeatKeys: "9,38,40,37,39,65,66,189,187,0", Runtime: OpenXrRuntimes.SteamVr, SkipIntro: true, ForceFeedbackOverride: true, ForceFeedbackStrength: 80, ForceFeedbackWeight: 70,
@@ -396,6 +395,13 @@ internal static class LauncherControllerTests
             PanelWheel: PanelWheel.Format(PanelWheel.Bind(new DrivingBinding?[PanelControls.Count], 3, button with { Input = "di_button_7" })), FlatKey: 118, FlatModifiers: 2,
             FlatDevice: button with { Action = FlatScreen.Action, Input = "di_button_4" }, CockpitWheel: CockpitWheels.Follow, WheelRotation: 540, RemoveSteeringCorrections: false,
             RumbleStrength: 150, EngineRumble: 25, BrakeRumble: 35);
+    }
+
+    // Every launcher choice survives the Classic window: shown, edited, saved and read back.
+    internal static void ClassicKeepsEveryChoice(Action<bool, string> check)
+    {
+        report = check;
+        var sample = EveryChoice();
         var properties = typeof(Choices).GetProperties(BindingFlags.Instance | BindingFlags.Public);
         foreach (var property in properties) // A new setting must be added to the sample.
             Check(!Equals(property.GetValue(sample), property.GetValue(new Choices())), "the sample leaves " + property.Name + " at its default");

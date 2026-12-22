@@ -34,7 +34,7 @@ internal enum CareerStart { Fresh, CopyCurrent, Completed }
 internal sealed class ProfileStore(string dataRoot, Action requireClosed, Func<string?> currentSaveRoot, Func<string?>? currentAccountId = null,
     Action<string>? completeCareer = null)
 {
-    internal const string CurrentCareer = "current";
+    internal const string CurrentCareer = "current", CurrentCareerName = "Current game career";
     internal bool CanComplete => completeCareer != null;
     internal const int MaxFiles = 64;
     internal const long MaxBytes = 64L * 1024 * 1024;
@@ -191,7 +191,7 @@ internal sealed class ProfileStore(string dataRoot, Action requireClosed, Func<s
                 throw new IOException("This profile belongs to a different Steam account. Sign in to its original account or choose another profile.");
             return WithDetails(info, ScanRemote(Path.Combine(ProfileRoot(id), "remote")));
         }
-        var current = new ProfileInfo(1, CurrentCareer, "Current game career", "current", DateTime.UnixEpoch);
+        var current = new ProfileInfo(1, CurrentCareer, CurrentCareerName, "current", DateTime.UnixEpoch);
         var source = currentSaveRoot();
         if (source == null) return current with { Status = "The game's normal Steam career: no local save found" };
         return WithDetails(current, ScanRemote(source)) with { Status = "The game's normal Steam career, synced by Steam Cloud" };
@@ -213,6 +213,9 @@ internal sealed class ProfileStore(string dataRoot, Action requireClosed, Func<s
         if (selected.Id != CurrentCareer) Read(selected.Id);
         return selected.Id;
     }
+
+    // The game's own career has the same name for every Steam account, also while Steam is closed.
+    public string SelectedName() => SelectedId() is var id && id == CurrentCareer ? CurrentCareerName : Read(id).Name;
 
     public IReadOnlyList<ProfileEntry> List()
     {

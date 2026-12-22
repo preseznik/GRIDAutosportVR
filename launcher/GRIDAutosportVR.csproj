@@ -1,7 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <!-- Two launchers over one core: Classic\ (Windows Forms) and Wpf\. Files in Wpf\ put their using
+         lines inside the namespace, where they win over the Windows Forms ones every file gets. -->
     <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>GRIDAutosportVR</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -16,6 +20,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="Core\GRIDAutosportVR.Core.csproj" />
+    <!-- UseWPF takes this one away. -->
+    <Using Include="System.IO" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="assets\logo-display.png" LogicalName="GRIDAutosportVR.logo-display.png" />

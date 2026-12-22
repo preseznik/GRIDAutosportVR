@@ -2,6 +2,8 @@ using System.Diagnostics;
 
 namespace GRIDAutosportVR;
 
+internal enum LaunchOutcome { None, Finished, Failed }
+
 // Launch, Launch VR, End session and Restore original files. The session itself runs in a supervisor
 // (this launcher started again with --play-vr or --play-desktop), so closing the window strands nothing.
 internal sealed partial class LauncherController
@@ -19,11 +21,14 @@ internal sealed partial class LauncherController
     public bool Recovering { get; private set; }
     public string? RecoveryError { get; private set; }
     public VrLaunchStatus? LaunchStatus { get; private set; }
+    public string? LaunchStage { get; private set; }   // The furthest stage of this launch, or of the last one.
+    public LaunchOutcome Outcome { get; private set; } // Of the last session, until the player does something else.
 
     public Task LaunchVrAsync() => RunSessionAsync(desktop: false);
 
     public async Task LaunchDesktopAsync()
     {
+        Outcome = LaunchOutcome.None;
         if (!SaveChoices(false)) return;
         if (!GameIdle() || !ApplyDesktopGraphics()) return;
         // Normal starts the unmodified game, unless a career profile is selected: its saves need the VR renderer.
@@ -38,7 +43,7 @@ internal sealed partial class LauncherController
         if (!desktop && view.Choices.NewCockpitTextures && CockpitTexturePack.Current is not null && !await EnsureCockpitTexturesAsync()) return;
         Supervising = true;
         DesktopSession = desktop;
-        LaunchStatus = null;
+        LaunchStatus = null; LaunchStage = null; Outcome = LaunchOutcome.None;
         progress = view.OpenLaunchProgress();
         progress.DisplayProgress(new(desktop ? "Preparing the game files…" : "Checking the headset…"));
         view.StateChanged();
@@ -52,7 +57,7 @@ internal sealed partial class LauncherController
             {
                 using var worker = StartProcess(desktop ? Installation.DesktopSessionStartInfo(GameFolder) : Installation.VrStartInfo(GameFolder, approved, remember))
                     ?? throw new IOException("The session supervisor did not start.");
-                supervisor = (worker.Id, worker.StartTime.ToUniversalTime()); LaunchStatus = null;
+                supervisor = (worker.Id, worker.StartTime.ToUniversalTime()); LaunchStatus = null; LaunchStage = null;
                 var finished = FinishAsync(worker);
                 while (await Task.WhenAny(finished, Task.Delay(StatusInterval)) != finished)
                     if (!view.IsClosed) ReadLaunchStatus();
@@ -72,6 +77,7 @@ internal sealed partial class LauncherController
                     progress.DisplayProgress(new(view.Notice));
                     continue;
                 }
+                Outcome = worker.ExitCode == 0 ? LaunchOutcome.Finished : LaunchOutcome.Failed;
                 view.Notice = worker.ExitCode == 0 ? (desktop ? "Session ended. Original game files restored." : "VR session ended. Original game files restored.")
                     : approved.Count > 0 && worker.ExitCode == VrLayerBlockedException.ExitCode ? $"VR still could not start after disabling {string.Join(", ", approved.Select(layer => layer.DisplayName))}. {detail}"
                     : detail.Length > 0 ? detail : (desktop ? "The session" : "VR session") + " exited with code " + worker.ExitCode + ".";
@@ -80,7 +86,7 @@ internal sealed partial class LauncherController
                 break;
             }
         }
-        catch (Exception error) { if (!view.IsClosed) { view.Notice = error.Message; progress.DisplayProgress(new(error.Message, Failed: true)); } }
+        catch (Exception error) { Outcome = LaunchOutcome.Failed; if (!view.IsClosed) { view.Notice = error.Message; progress.DisplayProgress(new(error.Message, Failed: true)); } }
         finally
         {
             supervisor = null; LaunchStatus = null;
@@ -113,6 +119,7 @@ internal sealed partial class LauncherController
     {
         if (supervisor is not { } current || VrLaunchStatus.Read(current.Id, current.StartedUtc) is not { } status || status == LaunchStatus) return;
         LaunchStatus = status;
+        if (status.Stage != VrLaunchStatus.Failed) LaunchStage = status.Stage;
         progress?.DisplayProgress(new(status.Message, Finished: status.Stage == VrLaunchStatus.Running, Failed: status.Stage == VrLaunchStatus.Failed));
         if (status.Stage == VrLaunchStatus.Failed) view.Notice = status.Message;
         view.StateChanged();
@@ -142,7 +149,7 @@ internal sealed partial class LauncherController
     {
         if (GameFolder is not { } folder) return;
         using var pause = new DataCleanup.Pause();
-        Recovering = true;
+        Recovering = true; Outcome = LaunchOutcome.None;
         view.StateChanged();
         try
         {

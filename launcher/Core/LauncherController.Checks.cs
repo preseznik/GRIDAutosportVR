@@ -19,7 +19,7 @@ internal sealed partial class LauncherController
     public async Task CheckHeadsetAsync(bool stereo)
     {
         if (CheckingHeadset) return;
-        CheckingHeadset = true;
+        CheckingHeadset = true; Outcome = LaunchOutcome.None;
         view.StateChanged();
         try
         {

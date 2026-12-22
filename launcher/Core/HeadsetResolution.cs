@@ -60,14 +60,24 @@ internal sealed record HeadsetResolution(string Runtime, string Headset, int Wid
         var render = LaunchRender(scale, fovX, fovY);
         return $"{Headset} · {Runtime}\nOutput: {Width} × {Height} per eye (100% baseline).\nRender: {render.Width} × {render.Height} per eye at {render.Scale}%" +
             (render.Cropped ? $", field of view {render.FovX}% wide and {render.FovY}% high." : ".") +
-            (render.Scale < scale ? $"\n{scale}% exceeds the game's texture limit at this resolution; {render.Scale}% will be used." : "") +
-            (render.FovX > fovX || render.FovY > fovY
-                ? $"\nThat field of view would render less than {MinimumCropWidth} × {MinimumCropHeight} per eye at this render scale; {render.FovX}% wide and {render.FovY}% high will be used." : "");
+            string.Concat(Limits(scale, fovX, fovY).Select(limit => "\n" + limit));
+    }
+
+    // Why the next launch renders another size than the choices ask for; empty when it does not.
+    internal IReadOnlyList<string> Limits(int scale, int fovX, int fovY)
+    {
+        var render = LaunchRender(scale, fovX, fovY);
+        List<string> limits = [];
+        if (render.Scale < scale) limits.Add($"{scale}% exceeds the game's texture limit at this resolution; {render.Scale}% will be used.");
+        if (render.FovX > fovX || render.FovY > fovY)
+            limits.Add($"That field of view would render less than {MinimumCropWidth} × {MinimumCropHeight} per eye at this render scale; {render.FovX}% wide and {render.FovY}% high will be used.");
+        return limits;
     }
 
     // What the next VR launch renders with these choices.
     internal static string NextLaunch(HeadsetResolution? headset, Choices choices) => headset?.Summary(choices.VrRenderScale, choices.FieldOfViewX, choices.FieldOfViewY) ??
-        "Connect your headset and choose Refresh headset to see the render size. VR launches read it automatically.";
+        NotRead;
+    internal const string NotRead = "Connect your headset and choose Refresh headset to see the render size. VR launches read it automatically.";
 
     internal static HeadsetResolution? FromProbeLog(IEnumerable<string> lines)
     {

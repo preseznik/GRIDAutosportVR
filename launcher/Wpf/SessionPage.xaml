@@ -1,0 +1,64 @@
+<UserControl x:Class="GRIDAutosportVR.Wpf.SessionPage" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="clr-namespace:GRIDAutosportVR.Wpf" Focusable="False">
+    <StackPanel>
+        <w:SettingRow x:Name="LaunchModeRow" Label="Launch mode">
+            <StackPanel>
+                <ListBox x:Name="LaunchMode" Style="{StaticResource Segments}"/>
+                <w:HelpNote x:Name="LaunchModeNote" Margin="0,8,0,8"/>
+            </StackPanel>
+        </w:SettingRow>
+        <w:SettingRow x:Name="CarRow" Label="Car"><ComboBox x:Name="SessionCar"/></w:SettingRow>
+        <w:SettingRow x:Name="TrackRow" Label="Track"><ComboBox x:Name="SessionTrack"/></w:SettingRow>
+        <w:SettingRow x:Name="TimeRow" Label="Time of day">
+            <StackPanel>
+                <ListBox x:Name="TimeOfDay" Style="{StaticResource Segments}" MaxWidth="200"/>
+                <TextBlock x:Name="NoNight" Style="{StaticResource Hint}" Margin="0,5,0,3" Text="This route has no night version."/>
+            </StackPanel>
+        </w:SettingRow>
+        <w:SettingRow x:Name="LapsRow" Label="Laps"><w:Stepper x:Name="Laps"/></w:SettingRow>
+        <w:SettingRow x:Name="OpponentsRow" Label="Opponents"><w:Stepper x:Name="Opponents"/></w:SettingRow>
+        <w:SettingRow x:Name="OpponentCarsRow" Label="Opponent cars"><ListBox x:Name="OpponentCars" Style="{StaticResource Segments}"/></w:SettingRow>
+        <w:SettingRow x:Name="CameraRow" Label="Camera"><CheckBox x:Name="VrCockpit" Style="{StaticResource Switch}" Content="Start in the cockpit view"/></w:SettingRow>
+
+        <w:Section x:Name="DifficultySection" Header="Difficulty">
+            <StackPanel>
+                <w:SettingRow Label="Launcher difficulty">
+                    <StackPanel>
+                        <CheckBox x:Name="LauncherDifficulty" Style="{StaticResource Switch}" MinHeight="34"/>
+                        <w:HelpNote x:Name="DifficultyNote" Margin="0,2,0,8"/>
+                    </StackPanel>
+                </w:SettingRow>
+                <StackPanel x:Name="DifficultyEditors">
+                    <w:SettingRow Label="Transmission">
+                        <StackPanel>
+                            <ComboBox x:Name="Transmission"/>
+                            <w:HelpNote x:Name="TransmissionNote" Margin="0,6,0,4"/>
+                        </StackPanel>
+                    </w:SettingRow>
+                    <w:SettingRow Label="AI difficulty"><ListBox x:Name="AiDifficulty" Style="{StaticResource Segments}" MaxWidth="460"/></w:SettingRow>
+                    <w:SettingRow Label="Damage"><ListBox x:Name="Damage" Style="{StaticResource Segments}" MaxWidth="240"/></w:SettingRow>
+                    <w:SettingRow Label="Flashbacks"><ListBox x:Name="Flashbacks" Style="{StaticResource Segments}" MaxWidth="460"/></w:SettingRow>
+                    <w:SettingRow Label="Assists">
+                        <WrapPanel VerticalAlignment="Center">
+                            <CheckBox x:Name="Abs" Content="ABS" Margin="0,4,20,4"/>
+                            <CheckBox x:Name="TractionControl" Content="Traction control" Margin="0,4,20,4"/>
+                            <CheckBox x:Name="StabilityControl" Content="Stability control" Margin="0,4,20,4"/>
+                            <CheckBox x:Name="CorneringAssist" Content="Cornering assist" Margin="0,4,20,4"/>
+                            <CheckBox x:Name="SteeringAssist" Content="Steering assist" Margin="0,4,20,4"/>
+                        </WrapPanel>
+                    </w:SettingRow>
+                </StackPanel>
+            </StackPanel>
+        </w:Section>
+
+        <w:Section x:Name="BeforeSection" Header="Before you launch">
+            <StackPanel>
+                <w:HelpNote x:Name="BeforeVrNote" Margin="0,0,0,10"/>
+                <w:HelpNote x:Name="LaunchVrNote" Margin="0,0,0,10"/>
+                <w:HelpNote x:Name="BeforeLaunchNote" Margin="0,0,0,10"/>
+            </StackPanel>
+        </w:Section>
+    </StackPanel>
+</UserControl>

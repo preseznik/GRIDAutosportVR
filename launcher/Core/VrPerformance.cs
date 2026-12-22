@@ -25,11 +25,12 @@ internal sealed record VrPerformance(DateTime At, double DisplayHz, int Windows,
         FovX == current.FieldOfViewX && FovY == current.FieldOfViewY;
     internal bool Cropped => FovX < 100 || FovY < 100;
 
+    internal string Verdict => !HeldRate ? "below the headset rate" : SomeDips ? $"mostly holding the headset rate, {DipShare * 100:0}% of seconds dropped" : "holding the headset rate";
+
     internal string Describe()
     {
         if (!Usable) return "Too short to measure. Drive for at least 10 seconds in VR.";
-        var state = !HeldRate ? "below the headset rate" : SomeDips ? $"mostly holding the headset rate, {DipShare * 100:0}% of seconds dropped" : "holding the headset rate";
-        return $"{FpsMedian:0} FPS median, {FpsLow:0} low (headset {DisplayHz:0} Hz) · {state} · {Scale}% render scale" +
+        return $"{FpsMedian:0} FPS median, {FpsLow:0} low (headset {DisplayHz:0} Hz) · {Verdict} · {Scale}% render scale" +
             (Cropped ? $" · field of view {FovX}% wide and {FovY}% high" : "") + $" · {GraphicsCatalog.Describe(Quality, Msaa)}.";
     }
 

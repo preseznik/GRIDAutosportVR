@@ -194,12 +194,12 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
         Field(main, "Camera", vrCockpit);
         sessionSummary.Name = "SessionSummary"; sessionSummary.Tag = "hint";
         main.Controls.Add(sessionSummary);
-        main.Controls.Add(TextLabel("Normal opens the game's own menus, where you choose cars and events. Practice starts the selected car and track on your own; Race adds 1–11 computer-controlled opponents. Practice and Race apply to Launch VR and to Launch on the desktop. Pause with the game's pause button (Esc, or Start on a controller) to restart or quit; Quit closes the game, and the launcher restores the original files."));
-        main.Controls.Add(TextLabel("Launch VR starts GRID Autosport with the VR renderer. The startup videos, loading screens and menus appear on a screen in front of your seat. Races are in stereo with head tracking. Choose Quit in the game to let the launcher restore the original files. After an interrupted session, choose Restore original files."));
+        main.Controls.Add(TextLabel(SettingHelp.SessionNotes));
+        main.Controls.Add(TextLabel(SettingHelp.LaunchVrNotes));
         main = mainColumns.Second;
         Section(main, "Before you launch");
-        main.Controls.Add(TextLabel("Connect your headset to its 32-bit OpenXR runtime, for example Virtual Desktop, before Launch VR. The launcher checks the runtime first and stops if no headset answers."));
-        main.Controls.Add(TextLabel("Launch starts the game on the desktop. With Normal it is the unmodified game; with Practice or Race the launcher adds the session's files, as for VR, and restores the original files when the game exits."));
+        main.Controls.Add(TextLabel(SettingHelp.BeforeVrNotes));
+        main.Controls.Add(TextLabel(SettingHelp.BeforeLaunchNotes));
 
         InitializeDifficulty(Page(sessionTabs, "Difficulty"));
 
@@ -861,6 +861,12 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
 
     private void ConfigureTooltips(Control help)
     {
+        foreach (var (editor, setting) in new (Control, string)[]
+        {
+            (launchMode, nameof(Choices.LaunchMode)), (car, nameof(Choices.Car)), (track, nameof(Choices.Track)), (timeOfDay, nameof(Choices.TimeOfDay)),
+            (laps, nameof(Choices.Laps)), (opponents, nameof(Choices.Opponents)), (opponentCars, nameof(Choices.OpponentCars)), (vrCockpit, nameof(Choices.VrCockpit)),
+            (launcherDifficulty, nameof(Choices.LauncherDifficulty)), (transmission, nameof(Choices.Transmission)), (aiDifficulty, nameof(Choices.AiDifficulty)), (flashbacks, nameof(Choices.Flashbacks)),
+        }) tips.SetToolTip(editor, SettingHelp.For(setting));
         tips.SetToolTip(help, "Help / About. You can also press F1.");
         tips.SetToolTip(desktop, "Start the game on the desktop: the unmodified game for Normal, or the selected Practice or Race. Session files are removed when the game exits.");
         tips.SetToolTip(vr, "Check the headset, add the VR files and start the game. The files are removed when the game exits.");
@@ -869,18 +875,6 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
         tips.SetToolTip(end, "Close this session's game (as its close button does) and restore the original game files. In Practice and Race, the game's pause menu also has Quit.");
         tips.SetToolTip(logs, "Open the latest session folder, or the headset logs if no session is available.");
         tips.SetToolTip(refreshHeadset, "Read the connected headset''s recommended resolution through the 32-bit OpenXR runtime.");
-        tips.SetToolTip(launchMode, "Normal opens the game's menus. Practice starts the selected car and track on your own. Race adds computer-controlled opponents. Practice and Race apply to Launch VR and Launch.");
-        tips.SetToolTip(car, "Your car for Practice or Race. The discipline after the name groups Same discipline opponents.");
-        tips.SetToolTip(track, "The circuit or street route for Practice or Race.");
-        tips.SetToolTip(launcherDifficulty, "Off (default): Practice and Race use the game's default difficulty. On: they start with the choices below. Normal launches keep your save profile's difficulty.");
-        tips.SetToolTip(transmission, "The transmission for Practice and Race. H-pattern needs a shifter bound in Controls → Driving; with clutch needs Clutch bound.");
-        tips.SetToolTip(aiDifficulty, "How fast the computer-controlled opponents are in Race.");
-        tips.SetToolTip(flashbacks, "How many flashbacks you have in each session.");
-        tips.SetToolTip(timeOfDay, "Practice and Race by day or at night. The game has night versions of most routes at Algarve, Austin, Brands Hatch, Hockenheim, Mont-Tremblant, Okutama, Sepang, Spa-Francorchamps and Yas Marina; other routes run by day.");
-        tips.SetToolTip(laps, $"Laps for Practice or Race, 1–{RaceSession.MaxLaps}.");
-        tips.SetToolTip(opponents, $"Race only: 1–{RaceSession.MaxOpponents} computer-controlled opponents. You start on pole.");
-        tips.SetToolTip(vrCockpit, "Practice and Race in VR start in the driver's seat (the game's head camera) instead of the chase camera. The game's change-camera button still switches views. Normal races keep the camera you last used.");
-        tips.SetToolTip(opponentCars, "Race only. Same car uses your car in its other liveries. Same discipline picks other installed cars of your car's discipline. Mixed picks any installed cars.");
         tips.SetToolTip(recenter, "Click, then press the key (with Ctrl, Alt or Shift) that recenters your view in VR.");
         tips.SetToolTip(flatKeyButton, "Click, then press the key (with Ctrl, Alt or Shift) that switches the race between VR and the flat screen; Backspace for no key.");
         tips.SetToolTip(bindFlatDevice, "Bind a controller or wheel button that switches the race between VR and the flat screen.");
@@ -959,7 +953,7 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
     private void Section(Control content, string title)
     {
         var header = new SectionHeader(title) { Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 12, 0, 8) };
-        header.CollapsedChanged += (_, _) => window = window.WithCollapsed(sectionHeaders.Where(h => h.Collapsed).Select(h => h.Title).Distinct());
+        header.CollapsedChanged += (_, _) => window = window.WithCollapsed(header.Title, header.Collapsed);
         sectionHeaders.Add(header); content.Controls.Add(header);
     }
     private static void Field(Control content, string title, Control control) => content.Controls.Add(new SettingRow(title, control));

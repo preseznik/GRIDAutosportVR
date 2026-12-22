@@ -48,6 +48,7 @@ internal static class SelfTests
             SimpleViewTests.Run(output, (condition, detail) => Check(condition, detail));
             UpdateTests.Run(output, (condition, detail) => Check(condition, detail));
             Form(output);
+            Wpf.ModernWindowTests.Run(output, FakeGame("modern-library"), (condition, detail) => Check(condition, detail));
         }
         catch (Exception error)
         {

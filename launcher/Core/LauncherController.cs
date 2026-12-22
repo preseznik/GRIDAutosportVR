@@ -46,7 +46,7 @@ internal sealed partial class LauncherController
     {
         if (!Installation.GameExists(folder)) { view.Notice = Installation.FolderProblem(folder); return; }
         cleanupLifetime?.Cancel();
-        GameFolder = folder;
+        GameFolder = folder; Outcome = LaunchOutcome.None;
         view.Notice = Installation.UntestedNotice(folder) ?? "Game folder selected.";
         RefreshInstallation();
     }
@@ -120,6 +120,7 @@ internal sealed partial class LauncherController
     // After any edit in the window.
     public void ChoiceEdited()
     {
+        Outcome = LaunchOutcome.None;
         if (view.Choices != Saved) view.Notice = Unsaved;
         else if (view.Notice == Unsaved) view.Notice = ""; // several choices applied one by one match again
         view.StateChanged();
