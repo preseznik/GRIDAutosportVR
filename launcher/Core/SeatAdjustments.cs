@@ -70,6 +70,26 @@ internal static class SeatAdjustments
         return (seats.GetValueOrDefault(car).IsZero ? "The game's own position." : "Adjusted.") + (others > 0 ? $" {others} other car(s) adjusted." : "");
     }
 
+    // One car's saved position and what to say about it. No position: there is no car, or the file cannot be read.
+    public static (SeatOffset? Offset, string Summary) Describe(string? car)
+    {
+        if (car is null) return (null, "Choose your game folder to list its cars.");
+        try { var seats = Load(); return (seats.GetValueOrDefault(car), Summary(seats, car)); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return (null, "Seat positions could not be read: " + error.Message); }
+    }
+
+    // Saves one car's position, or none for every car. The message, if there is one.
+    public static string? TrySet(string car, SeatOffset offset)
+    {
+        try { Set(car, offset); return null; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException) { return "Seat: " + error.Message; }
+    }
+    public static string TryResetAll()
+    {
+        try { Save(new SortedDictionary<string, SeatOffset>()); return "Seat positions reset for every car."; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return "Seat: " + error.Message; }
+    }
+
     private static int Clamp(int value) => Math.Clamp(value, -SeatOffset.Limit, SeatOffset.Limit);
 }
 

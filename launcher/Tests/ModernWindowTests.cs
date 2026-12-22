@@ -15,21 +15,14 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
-// The new launcher window (Wpf\), shown off-screen without taking the focus: its Session page against
-// the saved settings, its buttons and status in every state, and pictures of it in OUTPUT\modern-*.png.
-internal static class ModernWindowTests
+// The new launcher window (Wpf\), shown off-screen without taking the focus: its pages against the saved
+// settings (ModernPagesTests.cs), its buttons and status in every state, and pictures of it in
+// OUTPUT\modern-*.png.
+internal static partial class ModernWindowTests
 {
     private static Action<bool, string>? report;
     private static void Check(bool value, string? detail = null, [CallerArgumentExpression(nameof(value))] string? expression = null, [CallerLineNumber] int line = 0) =>
         report!(value, $"New window, line {line}: {detail ?? expression}");
-
-    // Each of these is edited on the Session page.
-    private static readonly string[] SessionSettings =
-    [
-        nameof(Choices.LaunchMode), nameof(Choices.Car), nameof(Choices.Track), nameof(Choices.TimeOfDay), nameof(Choices.Laps), nameof(Choices.Opponents), nameof(Choices.OpponentCars), nameof(Choices.VrCockpit),
-        nameof(Choices.LauncherDifficulty), nameof(Choices.Transmission), nameof(Choices.AiDifficulty), nameof(Choices.FullDamage), nameof(Choices.Flashbacks), nameof(Choices.Abs), nameof(Choices.TractionControl),
-        nameof(Choices.StabilityControl), nameof(Choices.CorneringAssist), nameof(Choices.SteeringAssist),
-    ];
 
     private static readonly ContentCatalog Catalog = new(
         [new("sls", "Mercedes-Benz SLS AMG GT3", "Endurance", ["user", "03"]), new("r8l", "Audi R8 LMS Ultra", "Endurance", ["user"])],
@@ -51,7 +44,16 @@ internal static class ModernWindowTests
         {
             Parts();
             EveryChoiceSurvives();
-            Editing();
+            SameFiles();
+            EditingSession();
+            EditingGraphics();
+            EditingControls();
+            EditingSettings();
+            Check(typeof(Choices).GetProperties(BindingFlags.Instance | BindingFlags.Public).Select(property => property.Name).Except(byHand).ToArray() is var missed && missed.Length == 0, "never changed by hand: " + string.Join(", ", missed));
+            Presets();
+            Seat();
+            Careers();
+            Views();
             States(game);
             WindowFile();
             Launch(output, game);
@@ -71,13 +73,36 @@ internal static class ModernWindowTests
 
     private sealed class NoProgress : ILaunchProgress { public void DisplayProgress(LaunchProgress update) { } public void Close() { } }
 
+    // Answers the launcher's dialogs in the player's place.
+    private sealed class Answers(Window owner) : Dialogs(owner)
+    {
+        public bool Yes = true;
+        public int Asked;
+        public string Question = "";
+        public DrivingBinding? Bound;
+        public override void About(string? gameFolder, bool canUpdate) => Question = "About";
+        public override string? GameFolder(string? current) { Question = "Game folder"; return null; }
+        public override string? TexturePack(string asset) => null;
+        public override bool Confirm(string question, string title) { ++Asked; Question = question; return Yes; }
+        public override bool ShowAdvanced() { ++Asked; Question = "Advanced"; return Yes; }
+        public override bool DrivingControls() { Question = "Driving controls"; return Yes; }
+        public override void LiveInput() => Question = "Live input";
+        public override DrivingBinding? Button(string action) { Question = action; return Bound; }
+        public override void LayerBypasses() => Question = "Layers";
+        public override bool CreateCareer(ProfileStore store) { store.Create("Second", CareerStart.Fresh); return true; }
+        public override ILaunchProgress LaunchProgress() => new NoProgress();
+    }
+    private static Answers Asked(ModernWindow window) => (Answers)window.Dialogs;
+
+    // Without a view chosen before, in the Advanced view.
     private static ModernWindow Open(string? game = null, double width = 1180, double height = 780, string? probe = null, string? renderer = null)
     {
+        if (LauncherSettings.LoadWindow() is { AdvancedView: null } chosen) LauncherSettings.SaveWindow(chosen with { AdvancedView = true });
         var window = new ModernWindow(game, probe, renderer)
         {
             ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = -30000, Width = width, Height = height,
-            ProgressWindow = () => new NoProgress(),
         };
+        window.Dialogs = new Answers(window);
         window.Show();
         Settle();
         // The installed cockpit textures are read after the window opens.
@@ -132,6 +157,8 @@ internal static class ModernWindowTests
         selector.SelectedItem = selector.Items.Cast<object>().Single(item => item is Choice choice ? choice.Id == id : item is CarItem car ? car.Id == id : ((TrackItem)item).Id == id);
     }
 
+    private static void Go(ModernWindow window, string page) { Press(Rail(window, "Page" + page)); Settle(); }
+
     private static Choices Shown(ModernWindow window) => ((ILauncherView)window).Choices;
 
     // ==== Tests ====
@@ -172,129 +199,17 @@ internal static class ModernWindowTests
         stepper.Value = 50; Check(stepper.Value == 11 && changes == 1);
         var range = (IRangeValueProvider)UIElementAutomationPeer.CreatePeerForElement(stepper).GetPattern(PatternInterface.RangeValue);
         range.SetValue(-3); Check(stepper.Value == 1 && range is { Minimum: 1, Maximum: 11, IsReadOnly: false });
-    }
+        var half = new Stepper { Decimals = 1, Suffix = " cm" }; half.Range(-50, 50, .5m);
+        half.Value = 12.34m; Check(half.Value == 12.3m, "any tenth can be typed: " + half.Value);
 
-    // Settings of the pages still to come are kept; the Session page shows and returns its own.
-    private static void EveryChoiceSurvives()
-    {
-        var sample = LauncherControllerTests.EveryChoice();
-        LauncherSettings.Save(sample);
-        var window = Open();
-        try
+        // A slider's values lie on its steps, written without spare zeros.
+        var slider = new ValueSlider(); slider.Range(.5m, 5, .05m);
+        foreach (var (value, words) in new[] { (1.00m, "1"), (1.234m, "1.25"), (1.22m, "1.2"), (9m, "5"), (0m, "0.5"), (2.350m, "2.35") })
         {
-            window.Launcher.UseCatalog(Catalog);
-            Check(Shown(window) == sample, "the new window changes a setting it loads");
-            Check(!Find<Button>(window, "SaveSettings").IsEnabled);
-            var shown = typeof(ModernWindow).GetField("shown", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            shown.SetValue(window, new Choices());
-            foreach (var name in SessionSettings)
-            {
-                var property = typeof(Choices).GetProperty(name)!;
-                Check(Equals(property.GetValue(Shown(window)), property.GetValue(sample)), $"the Session page has no editor for {name}: {property.GetValue(Shown(window))}");
-            }
-            shown.SetValue(window, sample);
-
-            // One edit, saved: nothing else in the file changes.
-            Pick(window, "LaunchMode", "Practice");
-            Check(Find<Button>(window, "SaveSettings").IsEnabled && window.Notice.StartsWith("Unsaved changes"));
-            Press(Find<Button>(window, "SaveSettings"));
-            Check(LauncherSettings.Load() == sample with { LaunchMode = "Practice" } && !Find<Button>(window, "SaveSettings").IsEnabled && window.Notice == "Settings saved for the next launch.");
-            ((ILauncherView)window).ShowChoices(new());
-            Check(Shown(window) == new Choices());
-
-            // The settings of other pages, changed by the launcher itself.
-            ((ILauncherView)window).ShowHudPlacement(new(2m, 80, 5, -10));
-            ((ILauncherView)window).ShowDeviceButtons(sample.RecenterDevice, sample.FlatDevice);
-            Check(Shown(window) == new Choices().WithHud(new(2m, 80, 5, -10)) with { RecenterDevice = sample.RecenterDevice, FlatDevice = sample.FlatDevice });
+            slider.Value = value;
+            Check(slider.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) == words, $"{value} becomes {slider.Value}");
         }
-        finally { window.Close(); File.Delete(LauncherSettings.SettingsPath); File.Delete(HudPlacementFile.FilePath); }
-    }
-
-    // Every editor of the Session page, by hand.
-    private static void Editing()
-    {
-        var window = Open();
-        try
-        {
-            // Before the catalog loads, the chosen car and track are kept.
-            Check(Shown(window) == new Choices());
-            window.Launcher.UseCatalog(Catalog);
-            var expected = new Choices();
-            void Edit(Action edit, Func<Choices, Choices> change)
-            {
-                edit(); Settle();
-                expected = change(expected);
-                Check(Shown(window) == expected, $"after {change(new Choices())}: {Shown(window)}");
-                Check(Find<Button>(window, "SaveSettings").IsEnabled && window.Notice.StartsWith("Unsaved changes"), "the launcher hears of " + change(new Choices()));
-            }
-            bool Enabled(string name) => Find<FrameworkElement>(window, name).IsEnabled;
-            string Text(string name) => Find<TextBlock>(window, name).Text;
-
-            Check(Enabled("LaunchMode") && !Enabled("SessionCar") && !Enabled("Laps") && !Enabled("VrCockpit") && !Enabled("Opponents") && !Enabled("Transmission") && Enabled("LauncherDifficulty"));
-            Check(Text("PageLead") == "Normal: choose your car and event in the game's menus.");
-            Edit(() => Pick(window, "LaunchMode", "Practice"), c => c with { LaunchMode = "Practice" });
-            Check(Enabled("SessionCar") && Enabled("Laps") && Enabled("VrCockpit") && !Enabled("Opponents") && !Enabled("TimeOfDay"));
-            Check(Find<TextBlock>(window, "NoNight").IsVisible, "a route without a night version says so");
-            Edit(() => Pick(window, "SessionTrack", "circuits/brands_hatch/route_0"), c => c with { Track = "circuits/brands_hatch/route_0" });
-            Check(Enabled("TimeOfDay") && !Find<TextBlock>(window, "NoNight").IsVisible);
-            Edit(() => Pick(window, "TimeOfDay", "night"), c => c with { TimeOfDay = "night" });
-            // Night stays chosen while a route without it shows Day.
-            Edit(() => Pick(window, "SessionTrack", "circuits/bathurst/route_0"), c => c with { Track = "circuits/bathurst/route_0" });
-            Check(Find<ListBox>(window, "TimeOfDay").SelectedItem is Choice { Id: "day" } && Text("PageLead").Contains("runs by day"));
-            Edit(() => Pick(window, "SessionTrack", "circuits/brands_hatch/route_0"), c => c with { Track = "circuits/brands_hatch/route_0" });
-            Check(Find<ListBox>(window, "TimeOfDay").SelectedItem is Choice { Id: "night" });
-            Edit(() => Pick(window, "SessionCar", "r8l"), c => c with { Car = "r8l" });
-            Edit(() => Press(Find<CheckBox>(window, "VrCockpit")), c => c with { VrCockpit = false });
-            Edit(() => Pick(window, "LaunchMode", "Race"), c => c with { LaunchMode = "Race" });
-            Check(Enabled("Opponents") && Enabled("OpponentCars"));
-            Edit(() => Pick(window, "OpponentCars", "class"), c => c with { OpponentCars = "class" });
-
-            // Numbers: the buttons, the keyboard, typing, and nonsense.
-            var laps = Find<Stepper>(window, "Laps");
-            Edit(() => Press(Find<ButtonBase>(laps, "PART_More")), c => c with { Laps = 4 });
-            Edit(() => { for (var i = 0; i < 3; ++i) Press(Find<ButtonBase>(laps, "PART_Less")); }, c => c with { Laps = 1 });
-            Check(!Find<ButtonBase>(laps, "PART_Less").IsEnabled && Find<ButtonBase>(laps, "PART_More").IsEnabled);
-            var typed = Find<TextBox>(laps, "PART_Value");
-            void Key(Key key) => typed.RaiseEvent(new System.Windows.Input.KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(typed)!, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
-            Edit(() => { typed.Text = "12"; Key(System.Windows.Input.Key.Enter); }, c => c with { Laps = 12 });
-            Edit(() => Key(System.Windows.Input.Key.Up), c => c with { Laps = 13 });
-            Edit(() => typed.Text = "05", c => c with { Laps = 5 }); // Counts at once; the box is tidied when it is left.
-            Check(typed.Text == "05");
-            Edit(() => typed.Text = "0", c => c);
-            Edit(() => Key(System.Windows.Input.Key.Enter), c => c with { Laps = 1 });
-            Edit(() => { typed.Text = "99"; Key(System.Windows.Input.Key.Enter); }, c => c with { Laps = RaceSession.MaxLaps });
-            Edit(() => { typed.Text = "abc"; Key(System.Windows.Input.Key.Enter); }, c => c);
-            Check(typed.Text == RaceSession.MaxLaps.ToString());
-            Edit(() => Press(Find<ButtonBase>(Find<Stepper>(window, "Opponents"), "PART_More")), c => c with { Opponents = 8 });
-
-            // Turning the wheel over a list changes nothing and reaches the page.
-            var reached = 0;
-            var scroll = Find<ScrollViewer>(window, "PageScroll");
-            ((UIElement)scroll.Content).MouseWheel += (_, _) => ++reached;
-            foreach (var name in new[] { "SessionCar", "LaunchMode" })
-                Edit(() => { var list = Find<Selector>(window, name); list.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, -120) { RoutedEvent = UIElement.PreviewMouseWheelEvent }); }, c => c);
-            Check(reached >= 1, "the page gets the wheel turned over a list");
-
-            // Difficulty.
-            Edit(() => Press(Find<CheckBox>(window, "LauncherDifficulty")), c => c with { LauncherDifficulty = true });
-            Check(Enabled("Transmission") && Enabled("Abs"));
-            Edit(() => Pick(window, "Transmission", "clutch-h"), c => c with { Transmission = "clutch-h" });
-            Edit(() => Pick(window, "AiDifficulty", "4"), c => c with { AiDifficulty = 4 });
-            Edit(() => Pick(window, "Damage", "visual"), c => c with { FullDamage = false });
-            Edit(() => Pick(window, "Flashbacks", "6"), c => c with { Flashbacks = 6 });
-            Edit(() => Press(Find<CheckBox>(window, "Abs")), c => c with { Abs = false });
-            Edit(() => Press(Find<CheckBox>(window, "TractionControl")), c => c with { TractionControl = false });
-            Edit(() => Press(Find<CheckBox>(window, "StabilityControl")), c => c with { StabilityControl = true });
-            Edit(() => Press(Find<CheckBox>(window, "CorneringAssist")), c => c with { CorneringAssist = true });
-            Edit(() => Press(Find<CheckBox>(window, "SteeringAssist")), c => c with { SteeringAssist = true });
-            Press(Find<Button>(window, "SaveSettings"));
-            Check(LauncherSettings.Load() == expected);
-
-            // Every editor has a name for screen readers.
-            foreach (var control in Descendants(Find<ContentControl>(window, "PageHost")).OfType<Control>().Where(control => control is Selector or Stepper or CheckBox or TextBox))
-                Check(UIElementAutomationPeer.CreatePeerForElement(control).GetName().Length > 0, control.GetType().Name + " " + control.Name + " has no name");
-        }
-        finally { window.Close(); File.Delete(LauncherSettings.SettingsPath); File.Delete(HudPlacementFile.FilePath); }
+        slider.Range(100, 400, 10); slider.Value = 154; Check(slider.Value == 150);
     }
 
     private static void States(string game)
@@ -328,7 +243,10 @@ internal static class ModernWindowTests
 
             // The rail: pages, and sections of the current one.
             Press(Rail(window, "PageGraphics"));
-            Check(Find<TextBlock>(window, "PageTitle").Text == "Graphics" && Find<TextBlock>(window, "PageLead").Text.Contains("not in the new launcher yet"));
+            Check(Find<TextBlock>(window, "PageTitle").Text == "Graphics" && Find<TextBlock>(window, "PageLead").Text.StartsWith("Presets and quality settings apply to VR launches only."));
+            Press(Descendants(window).OfType<Button>().Single(button => button.Content is "Desktop"));
+            Check(Find<ScrollViewer>(window, "PageScroll").VerticalOffset > 500, "going to a section scrolls to it: " + Find<ScrollViewer>(window, "PageScroll").VerticalOffset);
+            Check(AutomationProperties.GetItemStatus(Descendants(window).OfType<Button>().Single(button => button.Content is "Desktop")) == "Current section");
             Press(Rail(window, "PageSession"));
             Check(Find<TextBlock>(window, "PageTitle").Text == "Session" && Descendants(window).OfType<ListBox>().Any(list => list.Name == "LaunchMode"));
         }
@@ -341,12 +259,12 @@ internal static class ModernWindowTests
     // The size, closed sections and Classic's part of launcher-window.json.
     private static void WindowFile()
     {
-        LauncherSettings.SaveWindow(new LauncherWindow(1000, 700, true, false, "Headset check"));
+        LauncherSettings.SaveWindow(new LauncherWindow(1000, 700, true, true, "Headset check"));
         var window = Open(width: 1100, height: 760);
         Find<Section>(window, "DifficultySection").IsOpen = false;
         window.Close();
         var saved = LauncherSettings.LoadWindow();
-        Check(saved == new LauncherWindow(1000, 700, true, false, "Difficulty|Headset check", new WindowBounds(1100, 760)), saved.ToString());
+        Check(saved == new LauncherWindow(1000, 700, true, true, "Difficulty|Headset check", new WindowBounds(1100, 760)), saved.ToString());
         window = new ModernWindow(null, null, null);
         Check(window is { Width: 1100, Height: 760 });
         window.Close(); // Without having been shown it leaves the file alone.
@@ -433,6 +351,7 @@ internal static class ModernWindowTests
             Picture(window, output, "session-end-" + width, Palette.Dark);
             window.Close();
         }
+        EveryPage(output, game);
 
         // The smallest window, the finished session and an open list.
         var small = Open(game, 560, 540);
@@ -461,7 +380,7 @@ internal static class ModernWindowTests
 
     // Texts, buttons and editors that do not fit: past the window's edge, or cut off by their own place.
     private static string[] Overflowing(ModernWindow window) =>
-        [.. Descendants(window).OfType<FrameworkElement>().Where(element => element.IsVisible && element is TextBlock or ButtonBase or Selector or Stepper)
+        [.. Descendants(window).OfType<FrameworkElement>().Where(element => element.IsVisible && element is TextBlock or ButtonBase or Selector or NumberEditor)
             .Where(element => element.TransformToAncestor(window).TransformBounds(new Rect(element.RenderSize)) is var box && (box.Left < -1 || box.Right > window.ActualWidth + 1) ||
                               element is not TextBlock { TextTrimming: not TextTrimming.None } && LayoutInformation.GetLayoutClip(element) is not null)
             .Select(element => element is TextBlock text ? text.Text : element.GetType().Name + " " + element.Name)];
@@ -470,35 +389,41 @@ internal static class ModernWindowTests
     {
         Themes.Show(System.Windows.Application.Current, palette);
         Settle();
-        var picture = new RenderTargetBitmap((int)Math.Ceiling(element.ActualWidth), (int)Math.Ceiling(element.ActualHeight), 96, 96, PixelFormats.Pbgra32);
-        picture.Render(element);
+        Save([element], element.RenderSize, VisualTreeHelper.GetDpi(element).DpiScaleX, output, name, palette);
+    }
+
+    // At the screen's own scaling, which the layout is rounded to: at another one, thin strokes disappear.
+    private static void Save(Visual[] visuals, Size size, double scale, string output, string name, Palette palette)
+    {
+        var picture = new RenderTargetBitmap((int)Math.Ceiling(size.Width * scale), (int)Math.Ceiling(size.Height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        foreach (var visual in visuals) picture.Render(visual);
         var encoder = new PngBitmapEncoder { Frames = { BitmapFrame.Create(picture) } };
         using var file = File.Create(Path.Combine(output, $"modern-{name}-{palette.ToString().ToLowerInvariant()}.png"));
         encoder.Save(file);
     }
 
-    // Every control style of the theme, also those only the later pages use.
+    // Every control style of the theme, enabled and disabled.
     private static void Controls(string output)
     {
         System.Windows.Style Named(string key) => (System.Windows.Style)System.Windows.Application.Current.FindResource(key);
         Choice[] three = [new("a", "Off"), new("b", "At night"), new("c", "Always")];
         FrameworkElement[] Rows(bool enabled)
         {
-            FrameworkElement Card(string title, string text) => new StackPanel { Children = { new TextBlock { Text = title, Style = Named("H2") }, new TextBlock { Text = text, Style = Named("Hint") } } };
             return
             [
                 new SettingRow { Label = "Buttons", IsEnabled = enabled, Content = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Children = { new Button { Content = "Refresh headset", VerticalAlignment = VerticalAlignment.Center }, new Button { Content = "Launch VR", Style = Named("LaunchVr"), Height = 74, Margin = new(20, 0, 0, 0) } } } },
                 new SettingRow { Label = "Segments", IsEnabled = enabled, Content = new ListBox { Style = Named("Segments"), ItemsSource = three, SelectedIndex = 1 } },
                 new SettingRow { Label = "List", IsEnabled = enabled, Content = new ComboBox { ItemsSource = three, SelectedIndex = 2 } },
                 new SettingRow { Label = "Stepper", IsEnabled = enabled, Content = new Stepper { Value = 7 } },
-                new SettingRow { Label = "Slider and number", IsEnabled = enabled, Content = new DockPanel { Children = { Docked(new TextBox { Style = Named("Number"), Text = "100%", Margin = new(14, 0, 0, 0) }), new Slider { Minimum = 50, Maximum = 300, Value = 135 } } } },
+                new SettingRow { Label = "Slider and number", IsEnabled = enabled, Content = new ValueSlider { Suffix = "%", Maximum = 200, Value = 135, Mark = 50, MarkText = "50% suggested minimum" } },
+                new SettingRow { Label = "Key", IsEnabled = enabled, Content = new KeyButton { Label = "Ctrl + F9" } },
+                new SettingRow { Label = "Nothing chosen", IsEnabled = enabled, Content = new ComboBox { ItemsSource = three, Tag = "The game's own presets" } },
                 new SettingRow { Label = "Text", IsEnabled = enabled, Content = new TextBox { Text = "My second career" } },
                 new SettingRow { Label = "Switches", IsEnabled = enabled, Content = new StackPanel { Children = { new CheckBox { Style = Named("Switch"), IsChecked = true, Content = "On" }, new CheckBox { Style = Named("Switch"), Content = "Off", Margin = new(0, 8, 0, 0) } } } },
                 new SettingRow { Label = "Ticks", IsEnabled = enabled, Content = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Children = { new CheckBox { IsChecked = true, Content = "Rev dial", Margin = new(0, 0, 20, 0) }, new CheckBox { Content = "Track map" } } } },
-                new ListBox { Style = Named("Cards"), IsEnabled = enabled, SelectedIndex = 1, ItemsSource = new[] { Card("Game settings", "The quality you chose in GRID Autosport"), Card("VR Balanced", "High quality, Medium crowd, VR anti-aliasing Off"), Card("Potato / Low-End", "Ultra Low, anti-aliasing Off, 70% render scale") } },
+                new ListBox { Style = Named("Cards"), IsEnabled = enabled, SelectedIndex = 1, ItemsSource = new Choice[] { new("a", "Game settings", "The quality you chose in GRID Autosport"), new("b", "VR Balanced", "High quality, Medium crowd, VR anti-aliasing Off"), new("c", "Potato / Low-End", "Ultra Low, anti-aliasing Off, 70% render scale") } },
             ];
         }
-        static FrameworkElement Docked(FrameworkElement element) { DockPanel.SetDock(element, System.Windows.Controls.Dock.Right); return element; }
         var sheet = new UniformGrid { Columns = 2, Margin = new(20, 10, 20, 20) };
         foreach (var (title, enabled) in new[] { ("Enabled", true), ("Disabled", false) })
         {

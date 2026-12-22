@@ -38,6 +38,8 @@
                 <Image x:Name="Logo" DockPanel.Dock="Top" Width="112" Margin="0,14,0,10" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="GRID Autosport VR logo"/>
                 <StackPanel x:Name="RailFoot" DockPanel.Dock="Bottom" Margin="14">
                     <ListBox x:Name="LauncherView" Style="{StaticResource Segments}" HorizontalAlignment="Stretch" AutomationProperties.Name="Simple or Advanced launcher view" Margin="0,0,0,10"/>
+                    <Button x:Name="SwitchView" Style="{StaticResource Symbol}" Content="&#xE9E9;" Height="36" Margin="0,0,0,8" Visibility="Collapsed"
+                            ToolTip="Switch between the Simple and the Advanced view" AutomationProperties.Name="Switch between Simple and Advanced view"/>
                     <Button x:Name="HelpAbout" ToolTip="Help / About. You can also press F1."/>
                 </StackPanel>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">

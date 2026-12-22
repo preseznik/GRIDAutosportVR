@@ -5,37 +5,53 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 
 // What LauncherController sees of the new window, and the window showing the launcher's state.
-internal sealed partial class ModernWindow : ILauncherView
+internal sealed partial class ModernWindow : ILauncherView, IPageHost
 {
     private LauncherActions can = new();
     private string notice = "";
     private bool lastDesktop;                // The launch, or the last one, is one on the desktop.
-    private LaunchProgressForm? progress;
 
-    Choices ILauncherView.Choices => Current;
+    Choices ILauncherView.Choices => current;
     public string Notice { get => notice; set { notice = value; if (launcher is not null) ShowStatus(); } }
-    bool ILauncherView.CapturingShortcut => false; // The keys are on the Controls page.
+    bool ILauncherView.CapturingShortcut => capturing;
     bool ILauncherView.IsClosed => closed;
     nint ILauncherView.WindowHandle => new WindowInteropHelper(this).EnsureHandle();
 
     void ILauncherView.StateChanged() => ShowState();
 
-    void ILauncherView.ShowChoices(Choices choices)
+    void ILauncherView.ShowChoices(Choices choices) { Presets.ForgetUndo(); Show(choices); }
+    void ILauncherView.ShowCatalog(ContentCatalog catalog) { foreach (var each in AllPages) each.ShowCatalog(catalog); }
+    void ILauncherView.ShowHudPlacement(HudPlacement hud) => Show(current.WithHud(hud));
+    void ILauncherView.ShowDeviceButtons(DrivingBinding? recenter, DrivingBinding? flatScreen) => Show(current with { RecenterDevice = recenter, FlatDevice = flatScreen });
+    void ILauncherView.ShowHeadset() => nextLaunch.ShowSettings(launcher.Headset, current);
+    void ILauncherView.SessionEnded() { ShowSavedState(); page.Refresh(); }
+
+    // Choices that no editor made.
+    private void Show(Choices choices)
     {
-        shown = choices;
-        LauncherAppearance.Modern = choices.ModernInterface; // For the Windows Forms windows this one still opens.
-        foreach (var each in pages) each.Show(choices);
+        Take(choices);
+        page.Show(choices);
         ShowState();
     }
 
-    void ILauncherView.ShowCatalog(ContentCatalog catalog) { foreach (var each in pages) each.ShowCatalog(catalog); }
+    // ==== For the pages ====
 
-    // The pages without editors for these keep them in the choices last shown.
-    void ILauncherView.ShowHudPlacement(HudPlacement hud) => shown = shown.WithHud(hud);
-    void ILauncherView.ShowDeviceButtons(DrivingBinding? recenter, DrivingBinding? flatScreen) => shown = shown with { RecenterDevice = recenter, FlatDevice = flatScreen };
+    LauncherController IPageHost.Launcher => launcher;
+    GraphicsPresetEditor IPageHost.Presets => Presets;
+    Dialogs IPageHost.Dialogs => Dialogs;
+    Choices IPageHost.Choices => current;
+    nint IPageHost.Handle => new WindowInteropHelper(this).EnsureHandle();
+    void IPageHost.ShowSetting(string section) => ShowSetting(section);
+    void IPageHost.CareerChanged() { ShowCareer(); ShowState(); }
 
-    void ILauncherView.ShowHeadset() => nextLaunch.ShowSettings(launcher.Headset, Current);
-    void ILauncherView.SessionEnded() => ShowSavedState();
+    void IPageHost.Change(Choices choices, string? message)
+    {
+        Show(choices);
+        launcher.ChoiceEdited();
+        if (message is not null) Notice = message;
+    }
+
+    public void ChooseGame() { if (Dialogs.GameFolder(launcher.GameFolder) is { } folder) launcher.ChooseGame(folder); }
 
     // The last session's frame rate and the selected career, which change outside this window.
     private void ShowSavedState() { nextLaunch.ShowLast(VrPerformance.Load()); ShowCareer(); }
@@ -47,38 +63,20 @@ internal sealed partial class ModernWindow : ILauncherView
         { nextLaunch.ShowCareer(null, error.Message); }
     }
 
-    internal Func<ILaunchProgress>? ProgressWindow { get; set; } // Self-tests open none.
-
-    ILaunchProgress ILauncherView.OpenLaunchProgress()
-    {
-        if (ProgressWindow is { } open) return open();
-        progress?.Dispose();
-        progress = new LaunchProgressForm();
-        progress.Show(new FormsOwner(this));
-        return progress;
-    }
-
-    bool ILauncherView.ConfirmMissingControllers(string question) =>
-        MessageBox.Show(this, question, "Driving controls", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
-
-    VrLayerRecoveryChoice ILauncherView.ConfirmLayerRecovery(VrLayerRecovery recovery) => VrLayerRecoveryForm.Confirm(new FormsOwner(this), recovery);
-
-    TexturePackResult ILauncherView.InstallCockpitTextures(CockpitPackCatalog pack, string? localZip)
-    {
-        using var dialog = new CockpitTextureForm(pack, localZip);
-        return new(dialog.ShowDialog(new FormsOwner(this)) == System.Windows.Forms.DialogResult.Cancel, dialog.Failure?.Message);
-    }
+    ILaunchProgress ILauncherView.OpenLaunchProgress() => Dialogs.LaunchProgress();
+    bool ILauncherView.ConfirmMissingControllers(string question) => Dialogs.Confirm(question, "Driving controls");
+    VrLayerRecoveryChoice ILauncherView.ConfirmLayerRecovery(VrLayerRecovery recovery) => Dialogs.LayerRecovery(recovery);
+    TexturePackResult ILauncherView.InstallCockpitTextures(CockpitPackCatalog pack, string? localZip) => Dialogs.InstallTextures(pack, localZip);
 
     private void ShowState() { if (launcher is not null) ShowState(launcher.Actions()); } // The pages fill themselves before the launcher exists.
 
     internal void ShowState(LauncherActions actions)
     {
         can = actions;
-        var choices = Current;
         var running = launcher.LaunchStatus is { Stage: VrLaunchStatus.Running };
         if (launcher.Supervising) lastDesktop = launcher.DesktopSession;
 
-        foreach (var each in pages) each.ShowState(can, choices);
+        page.ShowState(can, current);
         PageLead.Text = page.Lead;
 
         LaunchVr.IsEnabled = can.LaunchVr;
@@ -91,7 +89,7 @@ internal sealed partial class ModernWindow : ILauncherView
         EndSession.Visibility = can.SessionRunning ? Visibility.Visible : Visibility.Collapsed;
         EndSession.IsEnabled = can.EndSession;
         nextLaunch.RefreshHeadset.IsEnabled = can.CheckHeadset;
-        nextLaunch.ShowSettings(launcher.Headset, choices);
+        nextLaunch.ShowSettings(launcher.Headset, current);
         ShowStatus();
     }
 

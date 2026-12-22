@@ -10,7 +10,8 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 
 // The new launcher window: the rail with the pages, the page, what the next launch will do, and the
-// bar with the status and the actions. What it can do and say comes from LauncherController.
+// bar with the status and the actions. What it can do and say comes from LauncherController. The Simple
+// view has one page with the essentials, the Advanced view all the others.
 internal sealed partial class ModernWindow : Window
 {
     // Below these widths the next launch moves under the page, and the rail shows symbols only.
@@ -18,14 +19,15 @@ internal sealed partial class ModernWindow : Window
     private const int DefaultWidth = 1180, DefaultHeight = 780;
 
     private readonly LauncherController launcher;
-    private readonly ISettingsPage[] pages;
+    private readonly LauncherPage quickStart = new QuickStartPage();
+    private readonly LauncherPage[] advancedPages = [new SessionPage(), new GraphicsPage(), new ControlsPage(), new SettingsPage(), new ProfilePage()];
     private readonly NextLaunchPanel nextLaunch = new();
-    private readonly Dictionary<ISettingsPage, (RadioButton Page, StackPanel Sections)> rail = [];
-    private ISettingsPage page;
-    private Choices shown = new();          // Last applied. A setting without an editor keeps its value here.
+    private readonly Dictionary<LauncherPage, (RadioButton Page, StackPanel Sections)> rail = [];
+    private LauncherPage page, lastAdvanced;
+    private Choices current = new(); // As edited. The open page shows them; the others are filled when they open.
     private LauncherWindow preferences = new();
     private Action? attention;
-    private bool closed, narrow;
+    private bool closed, narrow, advanced, capturing;
 
     internal ModernWindow(string? folder, string? probe, string? renderer)
     {
@@ -35,9 +37,13 @@ internal sealed partial class ModernWindow : Window
         InitializeComponent();
         Icon = Artwork.Icon; Logo.Source = Artwork.Logo;
         Version.Text = $"{BuildInfo.Version} {BuildInfo.Channel}";
-        pages = [new SessionPage(), new LaterPage("Graphics"), new LaterPage("Controls"), new LaterPage("Settings"), new LaterPage("Profile")];
-        page = pages[0];
+        Dialogs = new(this);
         preferences = LauncherSettings.LoadWindow();
+        advanced = preferences.ShowsAdvanced;
+        preferences = preferences with { AdvancedView = advanced };
+        lastAdvanced = advancedPages[0];
+        page = advanced ? lastAdvanced : quickStart;
+        foreach (var each in AllPages) each.Attach(this);
         SideHost.Child = nextLaunch;
         BuildRail();
         OpenAsSaved();
@@ -49,11 +55,17 @@ internal sealed partial class ModernWindow : Window
     }
 
     internal LauncherController Launcher => launcher;
-    private Choices Current => pages.Aggregate(shown, (choices, each) => each.Apply(choices));
+    internal GraphicsPresetEditor Presets { get; } = new();
+    internal Dialogs Dialogs { get; set; } // Self-tests answer them.
+    private IEnumerable<LauncherPage> AllPages => [quickStart, .. advancedPages];
+    private bool InView(LauncherPage each) => advanced == (each != quickStart);
 
     private void ConnectActions()
     {
-        foreach (var each in pages) each.Edited += launcher.ChoiceEdited;
+        foreach (var each in AllPages) each.Edited += () => Edited(each);
+        AddHandler(KeyButton.WaitingChangedEvent, new RoutedEventHandler((_, e) => WaitForKey((KeyButton)e.OriginalSource)));
+        LauncherView.SelectionChanged += (_, _) => { if (LauncherView.Id() is { Length: > 0 } view) SelectView(view == "advanced"); };
+        SwitchView.Click += (_, _) => SelectView(!advanced);
         LaunchVr.Click += async (_, _) => await launcher.LaunchVrAsync();
         LaunchDesktop.Click += async (_, _) => await launcher.LaunchDesktopAsync();
         EndSession.Click += async (_, _) => await launcher.EndSessionAsync();
@@ -65,11 +77,11 @@ internal sealed partial class ModernWindow : Window
         Minimize.Click += (_, _) => WindowState = WindowState.Minimized;
         Maximize.Click += (_, _) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
         CloseWindow.Click += (_, _) => Close();
-        PreviewKeyDown += (_, e) => { if (e.Key == Key.F1) { e.Handled = true; ShowAbout(); } };
+        PreviewKeyDown += (_, e) => { if (e.Key == Key.F1 && !capturing) { e.Handled = true; ShowAbout(); } };
         PageScroll.ScrollChanged += (_, _) => ShowSectionInView();
         SizeChanged += (_, _) => Arrange();
         StateChanged += (_, _) => FitMaximized();
-        Activated += (_, _) => { launcher.ReloadHudPlacement(); ShowCareer(); };
+        Activated += (_, _) => { launcher.ReloadHudPlacement(); ShowCareer(); page.Refresh(); };
         ContentRendered += Opened;
     }
 
@@ -79,35 +91,64 @@ internal sealed partial class ModernWindow : Window
         if (!MainForm.SelfTesting) await launcher.StartAsync();
     }
 
-    private void ShowAbout()
+    private void ShowAbout() => Dialogs.About(launcher.GameFolder, !launcher.Busy);
+
+    // ==== What the player edits ====
+
+    private void Edited(LauncherPage by)
     {
-        using var about = new AboutForm(launcher.GameFolder, !launcher.Busy);
-        about.ShowDialog(new FormsOwner(this));
+        var before = current;
+        Take(by.Apply(before));
+        Presets.Edited(before, current);
+        launcher.ChoiceEdited();
     }
 
-    private void ChooseGame()
+    private void Take(Choices choices)
     {
-        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Select your GRID Autosport folder" };
-        if (launcher.GameFolder is { } current) dialog.InitialDirectory = current;
-        if (dialog.ShowDialog(this) == true) launcher.ChooseGame(dialog.FolderName);
+        current = choices;
+        LauncherAppearance.Modern = choices.ModernInterface; // For the Windows Forms windows this one still opens.
+    }
+
+    // One key at a time is being changed; until it is, nothing else may start.
+    private void WaitForKey(KeyButton key)
+    {
+        capturing = key.Waiting;
+        if (capturing) Notice = key.Prompt;
+        else if (Notice == key.Prompt) Notice = ""; // Clicked elsewhere.
+        ShowState();
+    }
+
+    // ==== The Simple and the Advanced view ====
+
+    // False when the player stays in the Simple view after all. Neither view changes a setting.
+    internal bool SelectView(bool value)
+    {
+        if (value == advanced) return true;
+        if (value && !Dialogs.ShowAdvanced()) { LauncherView.Pick("simple"); return false; }
+        if (!value) lastAdvanced = page;
+        advanced = value;
+        ShowPage(value ? lastAdvanced : quickStart);
+        preferences = preferences with { AdvancedView = value };
+        try { LauncherSettings.SaveWindow(preferences); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Notice = "View preference could not be saved: " + error.Message; }
+        return true;
     }
 
     // ==== Rail and pages ====
 
     private void BuildRail()
     {
-        // Symbols of Segoe Fluent Icons / Segoe MDL2 Assets: flag, display, game controller, gear, contact.
-        string[] symbols = ["\uE7C1", "\uE7F4", "\uE7FC", "\uE713", "\uE77B"];
+        // Symbols of Segoe Fluent Icons / Segoe MDL2 Assets: lightning, flag, display, game controller, gear, contact.
+        string[] symbols = ["\uE945", "\uE7C1", "\uE7F4", "\uE7FC", "\uE713", "\uE77B"];
         var collapsed = preferences.Collapsed();
-        foreach (var (each, symbol) in pages.Zip(symbols))
+        foreach (var (each, symbol) in AllPages.Zip(symbols))
         {
-            var button = new RadioButton { Name = "Page" + each.Title, Content = each.Title, Tag = symbol, ToolTip = each.Title };
+            var button = new RadioButton { Name = "Page" + each.Title.Replace(" ", ""), Content = each.Title, Tag = symbol, ToolTip = each.Title };
             ToolTipService.SetIsEnabled(button, false); // Only in the narrow rail.
             button.Checked += (_, _) => ShowPage(each);
             var sections = new StackPanel { Margin = new Thickness(0, 0, 0, 6), Visibility = Visibility.Collapsed };
             sections.SetResourceReference(Panel.BackgroundProperty, "Bg");
-            // The page's own top comes first, under the page's name.
-            if (each.Sections.Count > 0) sections.Children.Add(Jump(each.Title, () => PageScroll.ScrollToTop()));
+            if (each.Sections.Count > 0) sections.Children.Add(Jump(each.Top, () => PageScroll.ScrollToTop()));
             foreach (var section in each.Sections)
             {
                 sections.Children.Add(Jump(section.Title, () => ShowSection(section)));
@@ -118,9 +159,7 @@ internal sealed partial class ModernWindow : Window
             Pages.Children.Add(button); Pages.Children.Add(sections);
         }
         LauncherView.Fill([("simple", "Simple"), ("advanced", "Advanced")]);
-        LauncherView.Pick("advanced");
-        LauncherView.IsEnabled = false; // Simple's Quick start page comes with the other pages.
-        LauncherView.ToolTip = "The Simple view is not in this launcher yet.";
+        LauncherView.ToolTip = SettingHelp.ViewTip;
 
         Button Jump(string title, Action go)
         {
@@ -131,19 +170,31 @@ internal sealed partial class ModernWindow : Window
         }
     }
 
-    internal void ShowPage(ISettingsPage next)
+    internal void ShowPage(LauncherPage next)
     {
         page = next;
+        LauncherView.Pick(advanced ? "advanced" : "simple");
         foreach (var (each, (button, sections)) in rail)
         {
             button.IsChecked = each == page;
+            button.Visibility = InView(each) ? Visibility.Visible : Visibility.Collapsed;
             sections.Visibility = each == page && !narrow ? Visibility.Visible : Visibility.Collapsed;
         }
         PageTitle.Text = page.Title;
-        PageHost.Content = page.Body;
+        PageHost.Content = page;
         PageScroll.ScrollToTop();
-        MarkSection(page.Title);
+        MarkSection(page.Top);
+        page.Show(current);
+        page.Refresh();
         ShowState();
+    }
+
+    internal void ShowSetting(string title)
+    {
+        if (!SelectView(true)) return;
+        var (owner, section) = advancedPages.SelectMany(each => each.Sections.Select(part => (each, part))).First(found => found.part.Title == title);
+        ShowPage(owner);
+        ShowSection(section); MarkSection(title);
     }
 
     private void ShowSection(Section section)
@@ -151,14 +202,15 @@ internal sealed partial class ModernWindow : Window
         section.IsOpen = true;
         PageScroll.UpdateLayout();
         PageScroll.ScrollToVerticalOffset(section.TranslatePoint(new Point(), PageMargin).Y);
+        PageScroll.UpdateLayout(); // The page's end may stop it lower down: the rail marks this section all the same.
     }
 
-    // The section at the top of the view, or a later one that a click could not bring that far up.
+    // While scrolling: the section at the top of the view.
     private void ShowSectionInView()
     {
         if (page.Sections.Count == 0) return;
         var last = page.Sections.LastOrDefault(section => section.TranslatePoint(new Point(), PageScroll).Y <= 60);
-        MarkSection(last?.Title ?? page.Title);
+        MarkSection(last?.Title ?? page.Top);
     }
 
     private void MarkSection(string title)
@@ -189,6 +241,7 @@ internal sealed partial class ModernWindow : Window
         Logo.Width = narrow ? 40 : ActualHeight < 700 ? 76 : 112;
         Logo.Margin = narrow ? new(0, 8, 0, 8) : new(0, 14, 0, 10);
         LauncherView.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+        SwitchView.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
         RailFoot.Margin = new(narrow ? 8 : 14);
         HelpAbout.Content = narrow ? "?" : "Help (F1)"; HelpAbout.Padding = narrow ? new() : new(14, 0, 14, 0);
         AutomationProperties.SetName(HelpAbout, "Help / About");
@@ -265,7 +318,7 @@ internal sealed partial class ModernWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         closed = true;
-        launcher.Stop(); progress?.Dispose();
+        launcher.Stop(); Dialogs.Close();
         base.OnClosed(e);
     }
 

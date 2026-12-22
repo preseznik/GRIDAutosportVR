@@ -56,6 +56,11 @@
         <Setter Property="HorizontalAlignment" Value="Left"/>
     </Style>
     <Style TargetType="w:HelpNote" BasedOn="{StaticResource Hint}"/>
+    <!-- A fact beside its name. -->
+    <Style x:Key="Value" TargetType="TextBlock">
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="Margin" Value="0,7,0,7"/>
+    </Style>
     <Style TargetType="Hyperlink">
         <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
         <Setter Property="TextDecorations" Value="None"/>
@@ -117,6 +122,24 @@
     </Style>
 
     <!-- Launch VR: the one large red shape. -->
+    <Style x:Key="Symbol" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="FontFamily" Value="{StaticResource Symbols}"/>
+        <Setter Property="Padding" Value="0"/>
+    </Style>
+    <!-- A key: its cap, and a red one while it waits for the new key. -->
+    <Style TargetType="w:KeyButton" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Background" Value="{DynamicResource Cell}"/>
+        <Setter Property="HorizontalAlignment" Value="Left"/>
+        <Setter Property="MinWidth" Value="132"/>
+        <Style.Triggers>
+            <Trigger Property="Waiting" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Red}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource Red}"/>
+                <Setter Property="Foreground" Value="{DynamicResource OnRed}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
     <Style x:Key="LaunchFocus">
         <Setter Property="Control.Template">
             <Setter.Value>
@@ -424,7 +447,62 @@
         <Setter Property="KeyboardNavigation.DirectionalNavigation" Value="Contained"/>
         <Setter Property="KeyboardNavigation.TabNavigation" Value="Once"/>
         <Setter Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate></Setter.Value></Setter>
+        <Setter Property="ItemTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <StackPanel>
+                        <TextBlock Text="{Binding Label}" FontFamily="{StaticResource Head}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Note}" FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,0" Opacity=".78"/>
+                    </StackPanel>
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBox"><ItemsPresenter/></ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <!-- Careers: one line each, the active one marked. -->
+    <Style x:Key="Career" TargetType="ListBoxItem">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="box" Background="Transparent" BorderBrush="{DynamicResource Hair}" BorderThickness="0,0,0,1" SnapsToDevicePixels="True">
+                        <DockPanel MinHeight="40">
+                            <Rectangle x:Name="bar" DockPanel.Dock="Left" Width="4" Fill="Transparent"/>
+                            <TextBlock x:Name="active" DockPanel.Dock="Right" Text="Active" FontSize="12.5" VerticalAlignment="Center" Margin="10,0,14,0" Visibility="Hidden"/>
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Margin="12,0,0,1" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="box" Property="Background" Value="{DynamicResource Picked}"/>
+                            <Setter TargetName="bar" Property="Fill" Value="{DynamicResource Red}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource PickedInk}"/>
+                        </Trigger>
+                        <DataTrigger Binding="{Binding Active}" Value="True">
+                            <Setter TargetName="active" Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="Careers" TargetType="ListBox">
+        <Setter Property="ItemContainerStyle" Value="{StaticResource Career}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        <Setter Property="MaxHeight" Value="247"/>
+        <Setter Property="KeyboardNavigation.TabNavigation" Value="Once"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBox">
+                    <Border Background="{DynamicResource Cell}" BorderBrush="{DynamicResource Line}" BorderThickness="1" SnapsToDevicePixels="True">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <!-- On and off. -->
@@ -565,7 +643,7 @@
                             <RepeatButton x:Name="PART_Less" DockPanel.Dock="Left" Style="{StaticResource StepKey}" Content="–" AutomationProperties.Name="Less"/>
                             <RepeatButton x:Name="PART_More" DockPanel.Dock="Right" Style="{StaticResource StepKey}" Content="+" AutomationProperties.Name="More"/>
                             <Border x:Name="middle" BorderBrush="{DynamicResource Line}" BorderThickness="1,0">
-                                <TextBox x:Name="PART_Value" Style="{StaticResource Number}" Width="Auto" Height="Auto" BorderThickness="0" Background="Transparent" MaxLength="4"/>
+                                <TextBox x:Name="PART_Value" Style="{StaticResource Number}" Width="Auto" Height="Auto" BorderThickness="0" Background="Transparent" MaxLength="10"/>
                             </Border>
                         </DockPanel>
                     </Border>
@@ -628,6 +706,10 @@
                                 </ContentPresenter>
                             </DockPanel>
                         </Border>
+                        <!-- What to show while nothing is chosen. -->
+                        <Border x:Name="empty" IsHitTestVisible="False" Visibility="Collapsed">
+                            <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Foreground="{DynamicResource Mute}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="13,0,32,0"/>
+                        </Border>
                         <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
                             <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="Transparent"/></ControlTemplate></ToggleButton.Template>
                         </ToggleButton>
@@ -640,6 +722,7 @@
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource Mute}"/></Trigger>
+                        <Trigger Property="SelectedIndex" Value="-1"><Setter TargetName="empty" Property="Visibility" Value="Visible"/></Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Foreground" Value="{DynamicResource Off}"/>
                             <Setter TargetName="box" Property="Background" Value="Transparent"/>
@@ -693,6 +776,29 @@
                             </Track.Thumb>
                         </Track>
                     </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="w:ValueSlider">
+        <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="w:ValueSlider">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="34"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <Slider x:Name="PART_Slider" IsSnapToTickEnabled="True"/>
+                        <TextBox x:Name="PART_Value" Grid.Column="1" Style="{StaticResource Number}" Width="78" Margin="12,0,0,0" MaxLength="10"/>
+                        <StackPanel x:Name="PART_Mark" Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Left">
+                            <Path Data="M0,7 L5,0 L10,7 Z" Fill="{DynamicResource Mute}" VerticalAlignment="Top" Margin="-5,1,5,0"/>
+                            <TextBlock Text="{TemplateBinding MarkText}" FontSize="12" Foreground="{DynamicResource Mute}"/>
+                        </StackPanel>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="MarkText" Value=""><Setter TargetName="PART_Mark" Property="Visibility" Value="Collapsed"/></Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

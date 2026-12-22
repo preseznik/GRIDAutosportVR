@@ -8,6 +8,11 @@ internal readonly record struct CapturedKey(bool Finished, Choices? Changed = nu
 // Ctrl, Alt or Shift) or one of the seat panel's keys. key is a virtual-key code; modifiers: 1 Ctrl, 2 Alt, 4 Shift.
 internal static class ShortcutCapture
 {
+    public const string Waiting = "Press a key…", // On the button of the key being changed.
+        RecenterPrompt = "Press the new recenter key, or Escape to cancel.",
+        FlatPrompt = "Press the new flat screen key, Backspace for no key, or Escape to cancel.";
+    public static string SeatPrompt(int index) => $"Press the new key for {SeatKeys.Actions[index]}, or Escape to cancel.";
+
     private static readonly CapturedKey Wait = new(false); // Ctrl, Alt, Shift or Windows: the key itself follows.
 
     public static CapturedKey Recenter(Choices choices, int key, int modifiers)

@@ -9,12 +9,15 @@ internal sealed class GraphicsPresetEditor
         (GraphicsCatalog.Potato, "Potato / Low-End"), .. GraphicsCatalog.Presets.Select(p => (p.Id, p.Label)), (GraphicsCatalog.Custom, "Custom")];
 
     private (string Quality, string Msaa, int Scale)? undo;
+    private string? reason; // Why the recommendation just applied fits this PC.
     private GpuInfo? gpu;
     private bool gpuDetected;
 
     public bool CanUndo => undo is not null;
     // After a manual edit: an old whole-selection snapshot must never discard it.
-    public void ForgetUndo() => undo = null;
+    public void ForgetUndo() { undo = null; reason = null; }
+    // One edit in a window: it forgets the undo when it touches what a preset sets.
+    public void Edited(Choices before, Choices after) { if (Of(before) != Of(after)) ForgetUndo(); }
 
     private static (string Quality, string Msaa, int Scale) Of(Choices choices) => (choices.GraphicsQuality, choices.VrMsaa, choices.VrRenderScale);
     private static Choices With(Choices choices, (string Quality, string Msaa, int Scale) value) =>
@@ -25,6 +28,7 @@ internal sealed class GraphicsPresetEditor
         var previous = Of(choices);
         var next = GraphicsCatalog.ApplyPreset(id, choices.VrMsaa, choices.VrRenderScale);
         if (next != previous) undo = previous;
+        reason = null;
         return (With(choices, next), id switch
         {
             GraphicsCatalog.GameSettings => "Game settings selected: VR uses the quality and anti-aliasing you chose in GRID Autosport. Save settings or launch to keep it.",
@@ -34,29 +38,31 @@ internal sealed class GraphicsPresetEditor
         });
     }
 
-    // Reason: why, for the preset's explanation.
-    public (Choices Choices, string Notice, string Reason) Recommend(Choices choices, HeadsetResolution? headset, VrPerformance? measured)
+    public (Choices Choices, string Notice) Recommend(Choices choices, HeadsetResolution? headset, VrPerformance? measured)
     {
         if (!gpuDetected) { gpu = GraphicsRecommendation.DetectGpu(); gpuDetected = true; }
         var recommendation = GraphicsRecommendation.Recommend(headset, gpu, measured, choices);
         var next = GraphicsRecommendation.Apply(choices, recommendation);
         var changed = Of(next) != Of(choices);
         if (changed) undo = Of(choices);
+        reason = recommendation.Reason;
         var preset = recommendation.Preset switch { GraphicsCatalog.Potato => "Potato", GraphicsRecommendation.Keep => "your current quality", _ => "VR Balanced" };
         return (next, !changed ? "Your current graphics settings are already the recommendation."
-            : $"Recommended {preset} at {next.VrRenderScale}% VR render scale. Save settings or launch to keep it, or select Undo preset.", recommendation.Reason);
+            : $"Recommended {preset} at {next.VrRenderScale}% VR render scale. Save settings or launch to keep it, or select Undo preset.");
     }
 
     public (Choices Choices, string Notice)? Undo(Choices choices)
     {
         if (undo is not { } previous) return null;
-        undo = null;
+        ForgetUndo();
         return (With(choices, previous), "Previous graphics restored. Save settings or launch to keep them.");
     }
 
     // The preset the choices match, and its explanation.
     public static string PresetId(Choices choices) => GraphicsCatalog.PresetId(choices.GraphicsQuality, choices.VrMsaa, choices.VrRenderScale);
     public static string PresetName(Choices choices) => Presets.First(preset => preset.Id == PresetId(choices)).Label;
+    // For the player: why this was recommended, until the next change, or what the preset is.
+    public string Explanation(Choices choices) => reason ?? Explain(PresetId(choices));
     public static string Explain(string presetId) => presetId switch
     {
         GraphicsCatalog.GameSettings => "The quality and anti-aliasing you chose in GRID Autosport. The launcher does not change them.",

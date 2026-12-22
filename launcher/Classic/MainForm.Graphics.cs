@@ -29,7 +29,7 @@ internal sealed partial class MainForm
         Field(parent, "VR anti-aliasing", vrMsaa);
         lastPerformance.Name = "LastVrPerformance"; lastPerformance.Tag = "hint";
         Field(parent, "Last VR session", lastPerformance);
-        parent.Controls.Add(TextLabel("Game settings uses the quality you chose in GRID Autosport. Any other preset applies to VR launches only: the launcher sets it in the game's graphics settings for the session and puts yours back afterwards. Changes made inside the game during a VR session last for that session only."));
+        parent.Controls.Add(TextLabel(SettingHelp.GraphicsPresetNotes));
         undoGraphics.Enabled = false;
         graphicsPreset.SelectionChangeCommitted += (_, _) => SelectGraphicsPreset((graphicsPreset.SelectedItem as Option)?.Id ?? GraphicsCatalog.Custom);
         vrMsaa.SelectedIndexChanged += (_, _) => GraphicsEdited();
@@ -41,10 +41,10 @@ internal sealed partial class MainForm
             ChoiceEdited();
             notice.Text = previous.Notice;
         };
-        tips.SetToolTip(graphicsPreset, "Quality presets mirror the game's own Graphics menu presets. VR Balanced is High with Medium crowd and VR anti-aliasing Off; Potato is Ultra Low with anti-aliasing Off and 70% render scale.");
-        tips.SetToolTip(recommendGraphics, "Suggest a preset and VR render scale. Uses your last measured VR session when it used the same quality and anti-aliasing as now; otherwise estimates from this PC's graphics card and the headset resolution. Nothing is saved until you Save or launch; Undo preset restores your previous choices.");
-        tips.SetToolTip(vrMsaa, "Multisample anti-aliasing for the VR eyes. Each step costs GPU time at headset resolution; Off with a higher render scale often looks sharper for the same cost. Game setting keeps the game's own choice.");
-        tips.SetToolTip(lastPerformance, "Measured by the VR renderer while the race is in stereo: frame rate in one-second windows against the headset's display rate. Menus, the seated screen, pauses and loading are excluded.");
+        tips.SetToolTip(graphicsPreset, SettingHelp.For(nameof(Choices.GraphicsQuality)));
+        tips.SetToolTip(recommendGraphics, SettingHelp.RecommendTip);
+        tips.SetToolTip(vrMsaa, SettingHelp.For(nameof(Choices.VrMsaa)));
+        tips.SetToolTip(lastPerformance, SettingHelp.LastSessionTip);
         UpdateLastPerformance();
     }
 
@@ -59,8 +59,8 @@ internal sealed partial class MainForm
             qualityEditors.Add(category.Field, editor);
             Field(parent, category.Label, editor);
         }
-        tips.SetToolTip(qualityEditors["IntelAoit"], "Requires Intel-specific graphics extensions, so it stays Off.");
-        parent.Controls.Add(TextLabel("The game's own Graphics menu settings. With Game settings selected they show your current choices; changing one switches to Custom. Resolution, window and VSync stay as the game has them."));
+        tips.SetToolTip(qualityEditors["IntelAoit"], SettingHelp.IntelTip);
+        parent.Controls.Add(TextLabel(SettingHelp.QualityNotes));
     }
 
     // Fills the preset controls from launcher choices.
@@ -109,10 +109,9 @@ internal sealed partial class MainForm
 
     private void RecommendGraphics()
     {
-        var (choices, message, reason) = presetEditor.Recommend(Current, launcher.Headset, measuredPerformance);
+        var (choices, message) = presetEditor.Recommend(Current, launcher.Headset, measuredPerformance);
         ShowGraphics(choices);
         ChoiceEdited();
-        presetHint.Text = reason;
         notice.Text = message;
     }
 
@@ -121,7 +120,7 @@ internal sealed partial class MainForm
         if (qualityEditors.Count != GraphicsCatalog.Categories.Count) return;
         var id = GraphicsPresetEditor.PresetId(Current);
         graphicsPreset.SelectedItem = graphicsPreset.Items.Cast<Option>().First(o => o.Id == id);
-        presetHint.Text = GraphicsPresetEditor.Explain(id);
+        presetHint.Text = presetEditor.Explanation(Current);
     }
 
     internal void UpdateLastPerformance()

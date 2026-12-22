@@ -18,13 +18,13 @@ internal sealed partial class MainForm
         Field(parent, "Anti-aliasing", desktopMsaa);
         desktopDisplay.Items.AddRange(GraphicsCatalog.Displays.Select(d => (object)new Option(d.Id, d.Label)).ToArray());
         Field(parent, "Display", desktopDisplay);
-        parent.Controls.Add(TextLabel("For Launch on the desktop, Normal and Practice / Race. VSync On (default) holds the frame rate to your monitor's refresh rate, without tearing. The launcher sets these in the game's own graphics settings just before the desktop Launch, so they stay as if chosen in the game's menu. Launch VR always runs without VSync, so the headset sets the frame rate, and puts your settings back afterwards."));
+        parent.Controls.Add(TextLabel(SettingHelp.DesktopNotes));
         ShowDesktopGraphics(new Choices());
         desktopVSync.CheckedChanged += (_, _) => ChoiceEdited();
         foreach (var combo in new[] { desktopMsaa, desktopDisplay }) combo.SelectedIndexChanged += (_, _) => ChoiceEdited();
-        tips.SetToolTip(desktopVSync, "Desktop Launch only. On (default) syncs frames to the monitor's refresh rate. Launch VR always turns VSync off so the headset sets the frame rate.");
-        tips.SetToolTip(desktopMsaa, "Multisample anti-aliasing for desktop Launch. Game setting keeps the game's own choice.");
-        tips.SetToolTip(desktopDisplay, "Fullscreen or a window for desktop Launch, at the resolution the game has. Game setting keeps the game's own choice.");
+        tips.SetToolTip(desktopVSync, SettingHelp.For(nameof(Choices.DesktopVSync)));
+        tips.SetToolTip(desktopMsaa, SettingHelp.For(nameof(Choices.DesktopMsaa)));
+        tips.SetToolTip(desktopDisplay, SettingHelp.For(nameof(Choices.DesktopDisplay)));
     }
 
     private void ShowDesktopGraphics(Choices choices)

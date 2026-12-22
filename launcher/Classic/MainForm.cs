@@ -4,7 +4,6 @@ namespace GRIDAutosportVR;
 // footer) over LauncherController, which holds the launcher's state and starts everything.
 internal sealed partial class MainForm : LauncherForm, ILauncherView
 {
-    private const string HudHelp = "Follow view off keeps the race HUD in place ahead of your seated position. On moves it with your head, as the game's own HUD does. Loading screens stay in place in both modes. Applies to the next VR launch.";
     private readonly LauncherController launcher;
     // The choices last shown (loaded or defaults): Current keeps those Classic has no control for.
     private Choices shown = new();
@@ -13,10 +12,7 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
     private readonly TextBox gamePath = new() { Name = "GameFolder", ReadOnly = true, Dock = DockStyle.Fill, AccessibleName = "Game folder" };
     private readonly Button browse = Button("Choose game folder…", "BrowseGame"), query = Button("Check runtime", "CheckRuntime"),
         pattern = Button("Show eye markers", "EyeMarkers"), defaults = Button("Restore defaults", "LauncherDefaults");
-    private readonly CheckBox hudFollow = new() { Name = "HudFollowView", AccessibleName = "HUD follows view", AccessibleDescription = HudHelp, Text = "On", AutoSize = true };
-    private const string FieldOfViewHelp = "Field of view trims the edges of your view while you drive and renders a proportionally smaller picture, for more performance: at 70% the game draws about half the pixels. Objects keep their normal size, and the trimmed edges stay black. All edges trims the view evenly; Top and bottom (helmet) keeps the full width, like looking out of a helmet visor. Menus, loading screens and videos keep their full screen, a little less sharp at low values. The HUD keeps its place: if its edges fall in the trimmed area, make it smaller under VR HUD → Size. Applies to the next VR launch.";
-    private const string HudPartsHelp = "Show HUD and the HUD parts replace the game's own HUD options (Options → HUD Options) in VR sessions; your game settings stay as they are.";
-    private const string HudPlacementHelp = "With Follow view off, Distance sets how far ahead of your seat the HUD appears (it keeps the same apparent size), Size makes it smaller or larger, and Height and Sideways move it. Close and small, just in front of the dashboard or wheel, it looks like part of the cockpit; placed behind the dashboard it would float through it. The HUD moves as a whole, and one placement is used for every car. In the cockpit, Tab then H (Xbox controller: left stick click, then X) adjusts it live: Up / Down height, Left / Right distance, Shift with Left / Right sideways, + / − size, Enter saves; Controls → Seat → Panel controls sets the keys and buttons.";
+    private readonly CheckBox hudFollow = new() { Name = "HudFollowView", AccessibleName = "HUD follows view", AccessibleDescription = SettingHelp.HudFollowNotes, Text = "On", AutoSize = true };
     private readonly CheckBox hudShow = new() { Name = "HudShow", AccessibleName = "Show HUD", Text = "On", Checked = true, AutoSize = true },
         hudDial = HudPart("HudDial", "Dial"), hudMinimap = HudPart("HudMinimap", "Minimap"),
         hudCounters = HudPart("HudCounters", "Counters"), hudPositions = HudPart("HudPositions", "Position info");
@@ -75,19 +71,9 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
     private readonly ValueSlider ffbVibration = new("ForceFeedbackVibration", 0, 100, 100, suffix: "%");
     // Controls -> Driving -> Force feedback -> Controller rumble (bridge/game_device.cpp, -gasvrrumble).
     private readonly ValueSlider rumbleStrength = new("RumbleStrength", Choices.MinRumble, Choices.MaxRumble, Choices.DefaultRumble, Choices.RumbleStep, "%");
-    internal const string RumbleHelp = "Controller rumble sets how strongly an Xbox controller rumbles. The game's own rumble is weak: " +
-        "you mostly feel hard hits, hardly kerbs, gravel or scrapes. Above 100% weak rumble is about that many times stronger " +
-        "and strong rumble rises towards full, so crashes still stand out. 100% is the game's own; the game's Vibration setting still applies. " +
-        "300% by default. Launch VR, and Practice / Race on the desktop.";
     // Controls -> Driving -> Force feedback -> Engine and Braking (bridge/rumble.cpp, -gasvrrumblefx).
     private readonly ValueSlider engineRumble = new("EngineRumble", 0, 100, Choices.DefaultEngineRumble, Choices.EffectStep, "%");
     private readonly ValueSlider brakeRumble = new("BrakeRumble", 0, 100, Choices.DefaultBrakeRumble, Choices.EffectStep, "%");
-    internal const string RumbleEffectsHelp = "The game has no rumble for the engine while you drive, or for braking. " +
-        "Engine adds a hum that rises with the revs, and a pulse on the rev limiter; Braking adds rumble as you brake at speed, " +
-        "and a fast pulse when a wheel locks or ABS works. 0% turns either off. Only a controller you drive with gets them. They come from the game's motion telemetry, " +
-        "which the launcher keeps on this PC for the session; your own UDP telemetry (SimHub and the like, extradata 3) is read and still sent. " +
-        "With D-BOX's software installed the game's D-BOX motion output is kept, and there is no engine or braking rumble. " +
-        "Launch VR, and Practice / Race on the desktop.";
     // Controls -> Driving -> Cockpit steering wheel (CockpitWheels, bridge/wheel_rotation.cpp).
     private readonly ComboBox cockpitWheel = new() { Name = "CockpitWheel", AccessibleName = "Cockpit steering wheel", DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     private readonly NumericUpDown wheelRotation = new()
@@ -99,18 +85,6 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
     {
         Name = "RemoveSteeringCorrections", AccessibleName = "Remove artificial steering corrections", Text = "Remove artificial corrections", Checked = true, AutoSize = true,
     };
-    internal const string SteeringCorrectionsHelp = "As the car moves, the game adds its own corrections to the cockpit wheel's animation, " +
-        "up to half its lock either way, so the wheel and the driver's hands shake. When on, the wheel follows your steering alone, " +
-        "still smoothed as the game smooths it (on by default). Handling and force feedback are unchanged. Works with every Cockpit wheel choice. VR launches only.";
-    internal const string CockpitWheelHelp = "The game turns the steering wheel in the cockpit about 90° each way at full lock, whatever your wheel's rotation. " +
-        "Set Your wheel's rotation to the rotation in your wheel's driver software (G HUB, Fanatec, Thrustmaster), lock to lock. " +
-        "Hide driver hides the driver in the cockpit view and turns the wheel as far as your own. " +
-        "Follow keeps the driver: the wheel turns with yours, degree for degree, up to the game's full lock, and stays there as you turn further. " +
-        "VR launches only.";
-    internal const string ForceFeedbackHelp = "When on, the VR renderer adjusts the force GRID Autosport sends to your wheel. " +
-        "Wheel weight scales the steady steering force, Vibration the kerbs, road surface and impacts, and Strength both. " +
-        "100% is the game's force unchanged. The game's own force feedback settings still apply and are not changed. " +
-        "Applies to the next Launch VR; the desktop Launch is the unmodified game.";
     private readonly Label runtimeStatus = TextLabel("");
     // Settings → VR compatibility: OpenXR add-on layers disabled by remembered choices (VrApiLayers.cs).
     private readonly Label layerBypassSummary = TextLabel("");
@@ -210,22 +184,22 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
         graphics.Controls.Add(refreshHeadset);
         vrSummary.Name = "VrResolutionSummary"; vrSummary.Tag = "hint";
         Field(graphics, "Next VR launch", vrSummary);
-        graphics.Controls.Add(TextLabel("100% renders each eye at the connected headset's recommended resolution. Lower values trade detail for performance; higher values sharpen the image and use more GPU time and memory. Headset output stays at 100%. The launcher reads the headset's resolution before every VR launch."));
+        graphics.Controls.Add(TextLabel(SettingHelp.RenderScaleNotes));
         Field(graphics, "Field of view", vrFieldOfView);
         foreach (var (id, label) in FieldOfView.Labels) vrFieldOfViewCrop.Items.Add(new Option(id, label));
         vrFieldOfViewCrop.SelectedIndex = 0;
         Field(graphics, "Crop", vrFieldOfViewCrop);
-        graphics.Controls.Add(TextLabel(FieldOfViewHelp));
+        graphics.Controls.Add(TextLabel(SettingHelp.FieldOfViewNotes));
         foreach (var (id, label) in TextureFilters.Labels) textureFiltering.Items.Add(new Option(id, label));
         textureFiltering.SelectedIndex = 1;
         Field(graphics, "Texture filtering", textureFiltering);
-        graphics.Controls.Add(TextLabel("The game filters most surfaces at only 4x anisotropic, which blurs building walls, barriers and the road at steep angles. 16x anisotropic keeps them sharp. Steadier distance also softens distant textures slightly, so fine detail flickers less. Applies to the next VR launch."));
+        graphics.Controls.Add(TextLabel(SettingHelp.TextureFilteringNotes));
         Field(graphics, "Classic colors", classicColor);
-        graphics.Controls.Add(TextLabel("The headset shows the game's colors as a monitor does. Classic colors keeps the lighter, lower-contrast look of version 0.2.0 and earlier. Applies to the next VR launch."));
+        graphics.Controls.Add(TextLabel(SettingHelp.ClassicColorNotes));
         foreach (var (id, label) in CockpitLights.Labels) cockpitLight.Items.Add(new Option(id, label));
         cockpitLight.SelectedIndex = 2;
         Field(graphics, "Cockpit light", cockpitLight);
-        graphics.Controls.Add(TextLabel("The game draws the parts of the car's interior that get little light pure black: at night nearly the whole cockpit, by day the parts in shade. Always (default) keeps the dashboard, steering wheel, your arms and the seats visible: in night races faintly, lit by the night around you and a little more, and in day races in shade and tunnels, while sunlit parts look as before. At night does this only in night races. Off keeps the game's own cockpit. Applies to the next VR launch."));
+        graphics.Controls.Add(TextLabel(SettingHelp.CockpitLightNotes));
         InitializeDesktopGraphics(graphics);
         if (CockpitTexturePack.Current is { } pack)
         {
@@ -236,7 +210,7 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
             var cockpitActions = new FlowLayoutPanel { Name = "CockpitTextureActions", AutoSize = true, WrapContents = true, Margin = new Padding(0, 0, 0, 8) };
             cockpitActions.Controls.AddRange([installCockpitTextures, installCockpitFile, removeCockpitTextures]);
             graphics.Controls.Add(cockpitActions);
-            graphics.Controls.Add(TextLabel($"Sharper, AI-redrawn cockpit artwork for {pack.Cars} cars at 2048 x 2048 (the originals are 512 x 512). It is an optional {pack.SizeLabel} download from this project's GitHub releases, made the first time you launch VR with it on (or Download now); Install from file… takes a copy of {pack.Asset} instead. Markings and materials can differ slightly from the originals. Game files are not changed: the VR renderer swaps the textures in memory, and untick to use the originals again. Applies to the next VR launch."));
+            graphics.Controls.Add(TextLabel(SettingHelp.CockpitTextureNotes(pack)));
         }
         graphics = graphicsColumns.Second;
         Section(graphics, "VR HUD");
@@ -248,13 +222,13 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
         Field(graphics, "Height", hudUp);
         Field(graphics, "Sideways", hudRight);
         Field(graphics, "Follow view", hudFollow);
-        graphics.Controls.Add(TextLabel(HudPartsHelp));
-        graphics.Controls.Add(TextLabel(HudPlacementHelp));
-        graphics.Controls.Add(TextLabel(HudHelp));
+        graphics.Controls.Add(TextLabel(SettingHelp.HudPartsNotes));
+        graphics.Controls.Add(TextLabel(SettingHelp.HudPlacementNotes));
+        graphics.Controls.Add(TextLabel(SettingHelp.HudFollowNotes));
         Section(graphics, "VR screen");
         Field(graphics, "Distance", screenDistance);
         Field(graphics, "Intro shots", intro3d);
-        graphics.Controls.Add(TextLabel("Startup videos, loading screens, menus and the pause menu appear on a 16:9 screen fixed in front of your seat, up to 2.4 m wide; further back makes it smaller in view, and it stays in place until you recenter. The pre-race intro shots use it too, unless Intro shots is on: then they are shown in 3D, without the game's 2D info panel. Finish cameras and results always use the screen. Applies to the next VR launch."));
+        graphics.Controls.Add(TextLabel(SettingHelp.ScreenNotes));
         InitializeQualityEditors(graphics);
 
         // GRID2VR's Controls tab: VR now; Seat and Driving join it with their own launcher items.
@@ -267,7 +241,7 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
         recenterHint.Name = "RecenterHint"; controls.Controls.Add(recenterHint);
         Field(controls, "Flat screen", flatKeyButton);
         flatHint.Name = "FlatScreenHint"; controls.Controls.Add(flatHint);
-        controls.Controls.Add(TextLabel("Click a key above to change it before launching, then press the new key with any Ctrl, Alt or Shift; Backspace leaves Flat screen without a key. Press Escape to cancel. Save settings or launch to keep it; it applies to the next VR session. The game's own F11 recenter keeps working."));
+        controls.Controls.Add(TextLabel(SettingHelp.ShortcutNotes));
         Section(controls, "Controller / wheel buttons");
         deviceRecenterHint.Name = "RecenterDeviceHint"; deviceRecenterHint.Tag = "hint"; Field(controls, "Recenter", deviceRecenterHint);
         var recenterButtons = new FlowLayoutPanel { Name = "RecenterDeviceButtons", AutoSize = true, WrapContents = true, Margin = Padding.Empty };
@@ -277,10 +251,10 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
         var flatButtons = new FlowLayoutPanel { Name = "FlatScreenDeviceButtons", AutoSize = true, WrapContents = true, Margin = Padding.Empty };
         flatButtons.Controls.Add(bindFlatDevice); flatButtons.Controls.Add(clearFlatDevice);
         controls.Controls.Add(flatButtons);
-        controls.Controls.Add(TextLabel("A button or hat direction on an Xbox controller or a wheel that recenters, or switches the flat screen, as its key does, alongside it. The launcher watches them while the game runs."));
+        controls.Controls.Add(TextLabel(SettingHelp.DeviceButtonNotes));
         Section(controls, "Recenter alignment");
         controls.Controls.Add(keepHorizonLevel);
-        controls.Controls.Add(TextLabel("Reset your position and forward direction without changing the horizon. Untick to align pitch and roll to your current head pose too. Applies on the next VR launch."));
+        controls.Controls.Add(TextLabel(SettingHelp.AlignmentNotes));
         // GRID2VR's Driving page: bindings window (wizard, calibration, profiles) and live input.
         var driving = Page(controlTabs, "Driving");
         Section(driving, "Driving controls");
@@ -290,26 +264,26 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
         drivingActions.Controls.AddRange([drivingBindings, drivingLive]);
         driving.Controls.Add(drivingActions);
         driving.Controls.Add(TextLabel(DrivingControls.RuntimeNotice));
-        driving.Controls.Add(TextLabel("Driving controls… opens the bindings: the binding wizard, one action at a time with Key… or Device…, calibration (deadzone, saturation, direction), the Xbox preset and saved profiles. Live input… shows every connected controller, wheel and pedal set as you move it, with a rumble / force feedback test."));
+        driving.Controls.Add(TextLabel(SettingHelp.DrivingNotes));
         Section(driving, "Force feedback");
         Field(driving, "Launcher settings", ffbOverride);
         Field(driving, "Wheel weight", ffbWeight);
         Field(driving, "Strength", ffbStrength);
         Field(driving, "Vibration", ffbVibration);
-        driving.Controls.Add(TextLabel(ForceFeedbackHelp));
+        driving.Controls.Add(TextLabel(SettingHelp.ForceFeedbackNotes));
         Field(driving, "Controller rumble", rumbleStrength);
-        driving.Controls.Add(TextLabel(RumbleHelp));
+        driving.Controls.Add(TextLabel(SettingHelp.RumbleNotes));
         Field(driving, "Engine", engineRumble);
         Field(driving, "Braking", brakeRumble);
-        driving.Controls.Add(TextLabel(RumbleEffectsHelp));
+        driving.Controls.Add(TextLabel(SettingHelp.RumbleEffectNotes));
         Section(driving, "Cockpit steering wheel");
         foreach (var (id, label) in CockpitWheels.Labels) cockpitWheel.Items.Add(new Option(id, label));
         cockpitWheel.SelectedIndex = 0;
         Field(driving, "Cockpit wheel", cockpitWheel);
         Field(driving, "Your wheel's rotation (°)", wheelRotation);
-        driving.Controls.Add(TextLabel(CockpitWheelHelp));
+        driving.Controls.Add(TextLabel(SettingHelp.CockpitWheelNotes));
         Field(driving, "Steering corrections", steeringCorrections);
-        driving.Controls.Add(TextLabel(SteeringCorrectionsHelp));
+        driving.Controls.Add(TextLabel(SettingHelp.SteeringCorrectionNotes));
 
         var seat = Page(controlTabs, "Seat");
         Section(seat, "Seat position");
@@ -321,50 +295,50 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
         seatActions.Controls.AddRange([resetSeat, resetAllSeats]);
         seat.Controls.Add(seatActions);
         seatSummary.Name = "SeatSummary"; seatSummary.Tag = "hint"; seat.Controls.Add(seatSummary);
-        seat.Controls.Add(TextLabel("Moves your head from the game's own cockpit position for the chosen car, up to 50 cm each way. It applies in the cockpit view only, in VR. Changes here are saved at once and apply to the next VR launch."));
+        seat.Controls.Add(TextLabel(SettingHelp.SeatNotes));
         InitializePanelControls(seat);
 
         var settingColumns = Columns(Page(Tabs, "Settings")); var settings = settingColumns.First;
         Section(settings, "Paths and runtime");
         Field(settings, "Game folder", gamePath);
         settings.Controls.Add(browse);
-        settings.Controls.Add(TextLabel("The unmodified Steam version starts through Steam in its registered folder and directly elsewhere. The 2014 GRIDAutosport.exe 1.0.103.1840 and recognized modified copies start directly in any folder. Modified copies are untested."));
+        settings.Controls.Add(TextLabel(SettingHelp.GameFolderNotes));
         runtime.Items.AddRange(OpenXrRuntimes.Choices.Cast<object>().ToArray());
         runtime.SelectedItem = OpenXrRuntimes.Default;
         runtime.FormattingEnabled = true;
         runtime.Format += (_, e) => { if (e.ListItem is OpenXrRuntimes.Default) e.Value = OpenXrRuntimes.DefaultLabel; };
         Field(settings, "VR runtime", runtime);
         runtimeStatus.Name = "VrRuntimeStatus"; runtimeStatus.Tag = "hint"; settings.Controls.Add(runtimeStatus);
-        settings.Controls.Add(TextLabel("OpenXR (system Default) uses this PC's 32-bit OpenXR runtime. VDXR connects through Virtual Desktop (keep SteamVR closed); SteamVR connects through SteamVR. The choice applies to the headset check and the next VR launch only; the system default is unchanged."));
+        settings.Controls.Add(TextLabel(SettingHelp.RuntimeNotes));
         Field(settings, "Skip intro / logos", skipIntro);
-        settings.Controls.Add(TextLabel("Skips the two startup logo videos when the game starts in VR. Practice and Race have none; the career's discipline videos and the pre-race intro shots still play. Applies to the next VR launch."));
+        settings.Controls.Add(TextLabel(SettingHelp.SkipIntroNotes));
         Section(settings, "Diagnostics");
         Field(settings, "Diagnostic logging", diagnosticLogging);
         Field(settings, "Performance display", performanceDisplay);
-        settings.Controls.Add(TextLabel("Diagnostic logging records frame rate and GPU usage each second, plus your graphics card, Windows version and OpenXR runtime. The performance display shows live readings below your view in VR. Both apply to the next VR launch."));
+        settings.Controls.Add(TextLabel(SettingHelp.DiagnosticsNotes));
         var history = Button("Log history", "LogHistory");
         history.Click += (_, _) => launcher.OpenLogs(Installation.SessionDirectory);
         settings.Controls.Add(history);
-        settings.Controls.Add(TextLabel($"Open logs shows the latest session. Log history shows all retained sessions. The launcher keeps the newest {DataCleanup.KeepNewest} sessions and everything from the last {DataCleanup.KeepDays} days. It deletes older sessions only after verifying recovery."));
+        settings.Controls.Add(TextLabel(SettingHelp.LogHistoryNotes));
         Section(settings, "Headset check");
-        settings.Controls.Add(TextLabel("Check the 32-bit OpenXR runtime, or show a marker in each eye for up to 20 seconds. Connect your headset first."));
+        settings.Controls.Add(TextLabel(SettingHelp.HeadsetCheckNotes));
         var probeActions = new FlowLayoutPanel { Name = "HeadsetCheckActions", AutoSize = true, WrapContents = true, Margin = new Padding(0, 0, 0, 8) };
         var probeLogs = Button("Headset logs", "HeadsetLogs");
         probeLogs.Click += (_, _) => launcher.OpenLogs(Installation.LogDirectory);
         probeActions.Controls.AddRange([query, pattern, probeLogs]);
         settings.Controls.Add(probeActions);
-        if (probe is null) settings.Controls.Add(TextLabel(@"Place AutosportXRProbe.exe in this package's probe folder to enable these checks."));
+        if (probe is null) settings.Controls.Add(TextLabel(SettingHelp.NoProbeNotes));
         Section(settings, "VR compatibility");
         layerBypassSummary.Name = "VrCompatibilitySummary";
         settings.Controls.Add(layerBypassSummary); settings.Controls.Add(manageLayers);
-        settings.Controls.Add(TextLabel("If an OpenXR add-on such as ReShade or OBS Mirror stops VR from starting, Launch VR names it and offers to disable it for GRID Autosport VR only. Other applications keep their settings."));
+        settings.Controls.Add(TextLabel(SettingHelp.VrCompatibilityNotes));
         UpdateLayerBypassSummary();
         settings = settingColumns.Second;
         Section(settings, "Launcher preferences");
         Field(settings, "Modern interface", modernInterface);
         settings.Controls.Add(TextLabel("Preview the red-accented Modern interface, or switch off for Classic. Both follow Windows light/dark and high-contrast settings. Save settings or launch to keep your choice."));
         settings.Controls.Add(defaults);
-        settings.Controls.Add(TextLabel("Reset launcher choices. Save settings or launch to keep the reset. Game files and settings are unchanged."));
+        settings.Controls.Add(TextLabel(SettingHelp.RestoreDefaultsNotes));
 
         // Profile: separate careers (Profiles.cs, bridge profile_storage.cpp), as GRID2VR's Profile tab.
         var profilePage = Page(Tabs, "Profile");
@@ -425,7 +399,7 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
         for (var i = 0; i < seatKeyButtons.Length; ++i)
         {
             var index = i;
-            seatKeyButtons[i].Click += (_, _) => { capturingSeatKey = index; seatKeyButtons[index].Text = "Press a key…"; notice.Text = $"Press the new key for {SeatKeys.Actions[index]}, or Escape to cancel."; };
+            seatKeyButtons[i].Click += (_, _) => { capturingSeatKey = index; seatKeyButtons[index].Text = ShortcutCapture.Waiting; notice.Text = ShortcutCapture.SeatPrompt(index); };
             seatKeyButtons[i].LostFocus += (_, _) => { if (capturingSeatKey == index) { capturingSeatKey = -1; UpdateSeatKeys(); } };
         }
         defaultSeatKeys.Click += (_, _) =>
@@ -433,16 +407,11 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
             seatKeys = SeatKeys.Parse(SeatKeys.Default); UpdateSeatKeys();
             ShowPanelControls(Current with { PanelPad = PanelPad.Default });
             ChoiceEdited();
-            notice.Text = "Panel keys and controller buttons reset (Tab, the arrows, - and +, H; left stick click, D-pad, LB / RB, LT / RT, X, A, B, Y). Save settings or launch to keep them.";
+            notice.Text = PanelControls.DefaultsNotice;
         };
         foreach (var value in new[] { seatRight, seatForward, seatUp }) value.ValueChanged += (_, _) => SeatEdited();
         resetSeat.Click += (_, _) => { applyingSeat = true; seatRight.Value = seatForward.Value = seatUp.Value = 0; applyingSeat = false; SeatEdited(); };
-        resetAllSeats.Click += (_, _) =>
-        {
-            try { SeatAdjustments.Save(new SortedDictionary<string, SeatOffset>()); notice.Text = "Seat positions reset for every car."; }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { notice.Text = "Seat: " + error.Message; }
-            ShowSeat();
-        };
+        resetAllSeats.Click += (_, _) => { notice.Text = SeatAdjustments.TryResetAll(); ShowSeat(); };
         newCockpitTextures.CheckedChanged += (_, _) => ChoiceEdited();
         installCockpitTextures.Click += async (_, _) => await launcher.EnsureCockpitTexturesAsync();
         installCockpitFile.Click += async (_, _) =>
@@ -475,7 +444,7 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
         vrFieldOfView.ValueChanged += (_, _) => { UpdateVrSummary(); ChoiceEdited(); };
         vrFieldOfViewCrop.SelectedIndexChanged += (_, _) => { UpdateVrSummary(); ChoiceEdited(); };
         refreshHeadset.Click += async (_, _) => await launcher.CheckHeadsetAsync(stereo: false);
-        recenter.Click += (_, _) => { capturingRecenter = true; recenter.Text = "Press a key…"; notice.Text = "Press the new recenter key, or Escape to cancel."; EnableActions(); };
+        recenter.Click += (_, _) => { capturingRecenter = true; recenter.Text = ShortcutCapture.Waiting; notice.Text = ShortcutCapture.RecenterPrompt; EnableActions(); };
         recenter.LostFocus += (_, _) => { if (capturingRecenter) { capturingRecenter = false; UpdateRecenterLabel(); EnableActions(); } };
         keepHorizonLevel.CheckedChanged += (_, _) => ChoiceEdited();
         bindRecenterDevice.Click += (_, _) =>
@@ -484,13 +453,12 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
             {
                 using var dialog = new DrivingBindingForm("Recenter", false, deviceButtonOnly: true);
                 if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Bindings.FirstOrDefault() is not { } binding) return;
-                DeviceRecenter.Validate(binding);
-                recenterDevice = binding with { Action = "Recenter" }; UpdateDeviceRecenter(); ChoiceEdited();
+                recenterDevice = DeviceRecenter.For(binding); UpdateDeviceRecenter(); ChoiceEdited();
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { notice.Text = "Recenter button: " + error.Message; }
         };
         clearRecenterDevice.Click += (_, _) => { recenterDevice = null; UpdateDeviceRecenter(); ChoiceEdited(); };
-        flatKeyButton.Click += (_, _) => { capturingFlat = true; flatKeyButton.Text = "Press a key…"; notice.Text = "Press the new flat screen key, Backspace for no key, or Escape to cancel."; EnableActions(); };
+        flatKeyButton.Click += (_, _) => { capturingFlat = true; flatKeyButton.Text = ShortcutCapture.Waiting; notice.Text = ShortcutCapture.FlatPrompt; EnableActions(); };
         flatKeyButton.LostFocus += (_, _) => { if (capturingFlat) { capturingFlat = false; UpdateFlatLabel(); EnableActions(); } };
         bindFlatDevice.Click += (_, _) =>
         {
@@ -498,9 +466,7 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
             {
                 using var dialog = new DrivingBindingForm(FlatScreen.Action, false, deviceButtonOnly: true);
                 if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Bindings.FirstOrDefault() is not { } binding) return;
-                var bound = binding with { Action = FlatScreen.Action };
-                DeviceRecenter.Validate(bound, FlatScreen.Action);
-                flatDevice = bound; UpdateDeviceFlat(); ChoiceEdited();
+                flatDevice = DeviceRecenter.For(binding, FlatScreen.Action); UpdateDeviceFlat(); ChoiceEdited();
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { notice.Text = "Flat screen button: " + error.Message; }
         };
@@ -866,44 +832,23 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
             (launchMode, nameof(Choices.LaunchMode)), (car, nameof(Choices.Car)), (track, nameof(Choices.Track)), (timeOfDay, nameof(Choices.TimeOfDay)),
             (laps, nameof(Choices.Laps)), (opponents, nameof(Choices.Opponents)), (opponentCars, nameof(Choices.OpponentCars)), (vrCockpit, nameof(Choices.VrCockpit)),
             (launcherDifficulty, nameof(Choices.LauncherDifficulty)), (transmission, nameof(Choices.Transmission)), (aiDifficulty, nameof(Choices.AiDifficulty)), (flashbacks, nameof(Choices.Flashbacks)),
+            (recenter, nameof(Choices.RecenterKey)), (flatKeyButton, nameof(Choices.FlatKey)), (bindFlatDevice, nameof(Choices.FlatDevice)), (hudShow, nameof(Choices.HudShow)),
+            (hudDial, nameof(Choices.HudDial)), (hudMinimap, nameof(Choices.HudMinimap)), (hudCounters, nameof(Choices.HudCounters)), (hudPositions, nameof(Choices.HudPositions)),
+            (ffbOverride, nameof(Choices.ForceFeedbackOverride)), (cockpitWheel, nameof(Choices.CockpitWheel)), (steeringCorrections, nameof(Choices.RemoveSteeringCorrections)), (rumbleStrength, nameof(Choices.RumbleStrength)),
+            (engineRumble, nameof(Choices.EngineRumble)), (brakeRumble, nameof(Choices.BrakeRumble)), (wheelRotation, nameof(Choices.WheelRotation)), (textureFiltering, nameof(Choices.TextureFiltering)),
+            (cockpitLight, nameof(Choices.CockpitLight)), (vrFieldOfView, nameof(Choices.VrFieldOfView)), (vrFieldOfViewCrop, nameof(Choices.VrFieldOfViewCrop)), (classicColor, nameof(Choices.ClassicColor)),
+            (diagnosticLogging, nameof(Choices.DiagnosticLogging)), (performanceDisplay, nameof(Choices.PerformanceDisplay)), (skipIntro, nameof(Choices.SkipIntro)), (intro3d, nameof(Choices.Intro3D)),
+            (screenDistance, nameof(Choices.ScreenDistance)), (hudDistance, nameof(Choices.HudDistance)), (hudSize, nameof(Choices.HudSize)), (hudUp, nameof(Choices.HudUp)),
+            (hudRight, nameof(Choices.HudRight)),
         }) tips.SetToolTip(editor, SettingHelp.For(setting));
         tips.SetToolTip(help, "Help / About. You can also press F1.");
         tips.SetToolTip(desktop, "Start the game on the desktop: the unmodified game for Normal, or the selected Practice or Race. Session files are removed when the game exits.");
         tips.SetToolTip(vr, "Check the headset, add the VR files and start the game. The files are removed when the game exits.");
         tips.SetToolTip(save, "Keep your launcher choices without launching.");
-        tips.SetToolTip(recover, "Remove the VR files left by an interrupted session and restore the original game executable.");
+        tips.SetToolTip(recover, SettingHelp.RestoreFilesTip);
         tips.SetToolTip(end, "Close this session's game (as its close button does) and restore the original game files. In Practice and Race, the game's pause menu also has Quit.");
         tips.SetToolTip(logs, "Open the latest session folder, or the headset logs if no session is available.");
-        tips.SetToolTip(refreshHeadset, "Read the connected headset''s recommended resolution through the 32-bit OpenXR runtime.");
-        tips.SetToolTip(recenter, "Click, then press the key (with Ctrl, Alt or Shift) that recenters your view in VR.");
-        tips.SetToolTip(flatKeyButton, "Click, then press the key (with Ctrl, Alt or Shift) that switches the race between VR and the flat screen; Backspace for no key.");
-        tips.SetToolTip(bindFlatDevice, "Bind a controller or wheel button that switches the race between VR and the flat screen.");
-        tips.SetToolTip(hudShow, "Show the race HUD in VR, even if the game's HUD options or difficulty settings turn it off. Off hides it. Applies to the next VR launch.");
-        tips.SetToolTip(hudDial, "The rev dial with speed and gear.");
-        tips.SetToolTip(hudMinimap, "The track map.");
-        tips.SetToolTip(hudCounters, "The lap and time counters.");
-        tips.SetToolTip(hudPositions, "Your race position and the gaps to the cars around you.");
-        tips.SetToolTip(ffbOverride, ForceFeedbackHelp);
-        tips.SetToolTip(cockpitWheel, CockpitWheelHelp);
-        tips.SetToolTip(steeringCorrections, SteeringCorrectionsHelp);
-        tips.SetToolTip(rumbleStrength, RumbleHelp);
-        tips.SetToolTip(engineRumble, RumbleEffectsHelp);
-        tips.SetToolTip(brakeRumble, RumbleEffectsHelp);
-        tips.SetToolTip(wheelRotation, "Your wheel's rotation lock to lock, as set in its driver software (900° is common). Used by Hide driver and Follow.");
-        tips.SetToolTip(textureFiltering, "How sharply the game's textures are filtered in VR. 16x anisotropic (default) keeps walls and the road sharp at steep angles; Steadier distance trades a little distant sharpness for less flicker in fine detail; Game keeps the game's own, mostly 4x.");
-        tips.SetToolTip(cockpitLight, "Always (default): the inside of the car keeps a faint light in night races and its detail in shade and tunnels in day races, instead of turning pure black. At night: only in night races. Off: the game's own cockpit.");
-        tips.SetToolTip(vrFieldOfView, "Lower values trim the edges of your VR view and render a proportionally smaller picture, which saves GPU time. 100% (default) keeps the headset's full view; objects keep their normal size. Below the suggested 50% the view gets very narrow. Applies to the next VR launch.");
-        tips.SetToolTip(vrFieldOfViewCrop, "All edges trims the view evenly. Top and bottom keeps the full width, like looking out of a helmet visor. Applies when Field of view is below 100%.");
-        tips.SetToolTip(classicColor, "On: the lighter, lower-contrast colors of version 0.2.0 and earlier. Off (default): the headset matches the game on a monitor.");
-        tips.SetToolTip(diagnosticLogging, "On: the next VR launch saves extra troubleshooting detail in its session logs (a line a second while driving). Leave off for normal play.");
-        tips.SetToolTip(performanceDisplay, "On: the next VR launch shows FPS (frames sent to the headset each second, against its refresh rate) and GPU usage (the graphics card's busiest engine, other applications included) in a small panel below your view. N/A means unavailable.");
-        tips.SetToolTip(skipIntro, "On: the game's two startup logo videos are skipped when it starts in VR. Applies to the next VR launch.");
-        tips.SetToolTip(intro3d, "On: the camera shots before a race starts are shown in 3D around you, without the game's 2D info panel and wipes. Off: they play on the screen ahead of you. Finish cameras and results always use the screen. Applies to the next VR launch.");
-        tips.SetToolTip(screenDistance, "How far ahead of your seat the screen for videos, loading and menus appears, 1.5–6 m in 0.5 m steps. Default: 1.5 m. Applies to the next VR launch.");
-        tips.SetToolTip(hudDistance, "How far ahead of your seat the HUD appears, 0.15–20 m in 0.05 m steps. Its apparent size stays the same. Default: 1 m. Applies to the next VR launch.");
-        tips.SetToolTip(hudSize, "The HUD's apparent size, 10–200% in 5% steps. Default: 100%. Applies to the next VR launch.");
-        tips.SetToolTip(hudUp, "Moves the HUD up or down from straight ahead, −100 to +60 cm. Default: 0. Applies to the next VR launch.");
-        tips.SetToolTip(hudRight, "Moves the HUD left or right, −100 to +100 cm. Default: 0. Applies to the next VR launch.");
+        tips.SetToolTip(refreshHeadset, SettingHelp.RefreshHeadsetTip);
     }
     private static CheckBox HudPart(string name, string text) => new() { Name = name, AccessibleName = text, Text = text, Checked = true, AutoSize = true, Margin = new Padding(0, 0, 16, 4) };
 
@@ -916,23 +861,19 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
     // Shows the chosen car's saved seat position.
     private void ShowSeat()
     {
-        if (seatCar.SelectedItem is not CarItem chosen) { seatSummary.Text = "Choose your game folder to list its cars."; return; }
-        SortedDictionary<string, SeatOffset> seats;
-        try { seats = SeatAdjustments.Load(); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { seatSummary.Text = "Seat positions could not be read: " + error.Message; return; }
-        var offset = seats.GetValueOrDefault(chosen.Id);
+        var (saved, summary) = SeatAdjustments.Describe((seatCar.SelectedItem as CarItem)?.Id);
+        seatSummary.Text = summary;
+        if (saved is not { } offset) return;
         applyingSeat = true;
         try { seatRight.Value = offset.Right / 10m; seatForward.Value = offset.Forward / 10m; seatUp.Value = offset.Up / 10m; }
         finally { applyingSeat = false; }
-        seatSummary.Text = SeatAdjustments.Summary(seats, chosen.Id);
     }
 
     // Saves the chosen car's seat position as soon as a value changes.
     private void SeatEdited()
     {
         if (applyingSeat || seatCar.SelectedItem is not CarItem chosen) return;
-        try { SeatAdjustments.Set(chosen.Id, SeatOffset.FromCentimetres(seatRight.Value, seatUp.Value, seatForward.Value)); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException) { notice.Text = "Seat: " + error.Message; }
+        if (SeatAdjustments.TrySet(chosen.Id, SeatOffset.FromCentimetres(seatRight.Value, seatUp.Value, seatForward.Value)) is { } problem) notice.Text = problem;
         ShowSeat();
     }
 

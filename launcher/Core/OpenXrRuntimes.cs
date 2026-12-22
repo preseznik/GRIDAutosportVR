@@ -18,6 +18,7 @@ internal static class OpenXrRuntimes
     public const string SessionFile = "openxr-runtime.txt";
     // How the launcher shows Default, as GRID2VR.
     public const string DefaultLabel = "OpenXR (system Default)";
+    public static readonly (string Id, string Label)[] Labels = [(Default, DefaultLabel), (Vdxr, Vdxr), (SteamVr, SteamVr)];
     public static bool Valid(string choice) => Choices.Contains(choice);
 
     // The manifest a choice uses, or null for Default (the loader then finds the system runtime).

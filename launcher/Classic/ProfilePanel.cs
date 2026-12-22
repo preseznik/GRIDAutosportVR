@@ -4,10 +4,10 @@ namespace GRIDAutosportVR;
 
 // Settings → Career profiles, ported from GRID2VR's ProfilePanel.cs.
 
-// Career selection is immediate and independent of graphics/control preferences.
+// Career selection is immediate and independent of graphics/control preferences (CareerList).
 internal sealed class ProfilePanel : VerticalStack
 {
-    readonly ProfileStore store;
+    readonly CareerList careers;
     readonly Label used = Label("Used for all launches: Current game career");
     readonly Label message = Label("");
     readonly ListBox list = new() { Name = "CareerProfiles", AccessibleName = "Career profiles", Height = 150,
@@ -15,129 +15,77 @@ internal sealed class ProfilePanel : VerticalStack
     readonly Button use = Button("Use this profile", "UseProfile"), refresh = Button("Refresh", "RefreshProfiles"),
         create = Button("Create new profile…", "CreateProfile"), delete = Button("Delete profile…", "DeleteProfile");
     readonly Label name = Label(""), status = Label(""), progress = Label(""), saved = Label(""), files = Label("");
-    string selected = ProfileStore.CurrentCareer;
     bool idle;
-    // Career details (CareerSaves.cs), read off the UI thread per save folder.
     internal Func<string?> GameFolder = () => null;
-    readonly Dictionary<string, string> careers = [];
-    int reading;
-    sealed record Row(ProfileEntry Entry, bool Active)
-    {
-        public override string ToString() => (Entry.Info?.Name ?? (Entry.Id == ProfileStore.CurrentCareer ? "Current game career" : "Unavailable profile")) + (Active ? " — Active" : "");
-    }
 
     internal ProfilePanel(ProfileStore profiles)
     {
-        store = profiles; Name = "ProfilePanel";
+        careers = new(profiles); Name = "ProfilePanel";
         Controls.Add(used); Controls.Add(list);
         var buttons = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 8, 0, 12) };
         buttons.Controls.AddRange([use, refresh, create, delete]); Controls.Add(buttons);
         Controls.Add(new SettingRow("Name", name)); Controls.Add(new SettingRow("Career", status));
         Controls.Add(new SettingRow("Progress", progress));
         Controls.Add(new SettingRow("Last saved", saved)); Controls.Add(new SettingRow("Save files", files));
-        Controls.Add(Label("Each profile is a separate GRID Autosport career with its own saves; graphics settings and launcher controls are shared. The selected profile is used by Launch VR and by Launch on the desktop, which then starts through the launcher too. Your current Steam career stays as it is and is used again when you choose Current game career."));
-        Controls.Add(Label("A fresh career starts at the game's Load Saved Data screen with no save: choose Start new game. Profiles stay on this PC; they do not sync to Steam Cloud. Close GRID Autosport before switching, creating or deleting profiles."));
+        Controls.Add(Label(SettingHelp.CareerNotes));
+        Controls.Add(Label(SettingHelp.FreshCareerNotes));
         Controls.Add(message);
         list.SelectedIndexChanged += (_, _) => Details();
         list.DrawItem += DrawProfile;
         list.FontChanged += (_, _) => list.ItemHeight = list.Font.Height + LauncherAppearance.Px(list, 10);
         list.ItemHeight = list.Font.Height + 10;
         refresh.Click += (_, _) => Reload();
-        use.Click += (_, _) => Change(() => store.Select(Current()!.Entry.Id));
+        use.Click += (_, _) => { careers.Use(Current()!); ShowCareers(); };
         create.Click += (_, _) =>
         {
-            using var dialog = new CreateProfileForm(store);
+            using var dialog = new CreateProfileForm(profiles);
             if (dialog.ShowDialog(FindForm()) == DialogResult.OK) Reload();
         };
         delete.Click += (_, _) =>
         {
-            var row = Current(); if (row?.Entry.Info == null) return;
-            if (MessageBox.Show(FindForm(), $"Delete profile {row.Entry.Info.Name} and its career saves? This cannot be undone.",
-                "Delete profile", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
-                Change(() => store.Delete(row.Entry.Id));
+            if (Current() is not { CanDelete: true } career) return;
+            if (MessageBox.Show(FindForm(), career.DeleteQuestion, "Delete profile", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            careers.Delete(career); ShowCareers();
         };
         SetIdle(false);
     }
 
-    Row? Current() => list.SelectedItem as Row;
+    CareerList.Career? Current() => list.SelectedItem as CareerList.Career;
     internal void SetIdle(bool value) { idle = value; Actions(); }
     void Actions()
     {
-        var row = Current(); create.Enabled = idle;
-        use.Enabled = idle && row != null && (row.Entry.Info != null || row.Entry.Id == ProfileStore.CurrentCareer) && !row.Active;
-        delete.Enabled = idle && row?.Entry.Info != null && !row.Active && row.Entry.Id != ProfileStore.CurrentCareer;
+        create.Enabled = idle;
+        use.Enabled = idle && Current() is { CanUse: true };
+        delete.Enabled = idle && Current() is { CanDelete: true };
     }
-    void Change(Action action)
+    internal void Reload() { careers.Reload(); ShowCareers(); }
+    void ShowCareers()
     {
-        try { action(); Reload(); }
-        catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException or JsonException)
-        { message.Text = error.Message; }
-    }
-    internal void Reload()
-    {
-        var highlighted = Current()?.Entry.Id;
+        var highlighted = Current()?.Id;
+        list.BeginUpdate();
         try
         {
-            string? selectionError = null;
-            try { selected = store.SelectedId(); }
-            catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException or JsonException)
-            { selected = ""; selectionError = error.Message; }
-            var entries = store.List();
-            list.BeginUpdate();
-            try
-            {
-                list.Items.Clear();
-                foreach (var entry in entries) list.Items.Add(new Row(entry, entry.Id == selected));
-                list.SelectedItem = list.Items.Cast<Row>().FirstOrDefault(r => r.Entry.Id == highlighted)
-                    ?? list.Items.Cast<Row>().FirstOrDefault(r => r.Active) ?? list.Items.Cast<Row>().FirstOrDefault();
-            }
-            finally { list.EndUpdate(); }
-            var active = entries.FirstOrDefault(e => e.Id == selected);
-            used.Text = "Used for all launches: " + (active?.Info?.Name ?? "Unavailable profile");
-            message.Text = selectionError ?? active?.Error ?? "Profile changes apply immediately to the next launch.";
-            Details();
-            ReadCareers(entries);
+            list.Items.Clear(); list.Items.AddRange([.. careers.Careers]);
+            list.SelectedItem = careers.Highlight(highlighted);
         }
-        catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException or JsonException)
-        { used.Text = "Profile selection unavailable"; message.Text = error.Message; list.Items.Clear(); Details(); }
+        finally { list.EndUpdate(); }
+        used.Text = careers.Used; message.Text = careers.Message;
+        Details();
+        ReadProgress();
     }
+    async void ReadProgress() { if (await careers.ReadProgressAsync(GameFolder()) && !IsDisposed && IsHandleCreated) Details(); }
     void Details()
     {
-        var row = Current(); var info = row?.Entry.Info;
-        name.Text = info?.Name ?? ""; status.Text = info?.Status ?? row?.Entry.Error ?? "";
-        saved.Text = info?.LastSavedUtc?.ToLocalTime().ToString("g") ?? (info == null ? "" : "Not saved yet");
-        files.Text = info == null ? "" : $"{info.FileCount} files · {info.Bytes / 1024.0:N1} KiB";
-        progress.Text = info == null ? "" : careers.GetValueOrDefault(row!.Entry.Id) ?? (info.FileCount == 0 ? "No races yet" : "Reading…");
+        var career = Current();
+        name.Text = career?.Entry.Info?.Name ?? ""; status.Text = career?.Status ?? "";
+        saved.Text = career?.Saved ?? ""; files.Text = career?.Files ?? "";
+        progress.Text = career is null ? "" : careers.Progress(career);
         Actions();
-    }
-
-    // Races completed, from each career's save directory; the game folder supplies the save codec.
-    void ReadCareers(IReadOnlyList<ProfileEntry> entries)
-    {
-        var folders = new Dictionary<string, string>();
-        foreach (var entry in entries.Where(e => e.Info is { FileCount: > 0 }))
-        {
-            try { if (store.SaveFolder(entry.Id) is { } folder) folders[entry.Id] = folder; }
-            catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException) { careers[entry.Id] = error.Message; }
-        }
-        if (folders.Count == 0) return;
-        var game = GameFolder();
-        var ticket = ++reading;
-        Task.Run(() => CareerSaves.Read(folders.Values, game)).ContinueWith(task =>
-        {
-            if (ticket != reading || IsDisposed || !IsHandleCreated) return;
-            foreach (var (id, folder) in folders)
-                careers[id] = task.IsFaulted ? "Career details unavailable: " + task.Exception!.GetBaseException().Message
-                    : task.Result.TryGetValue(folder, out var read)
-                        ? read.Summary?.Text ?? (read.Error is { } error ? "Career details unavailable: " + error : "No races yet")
-                        : "Career details unavailable";
-            Details();
-        }, TaskScheduler.FromCurrentSynchronizationContext());
     }
     void DrawProfile(object? sender, DrawItemEventArgs e)
     {
         if (e.Index < 0 || e.Index >= list.Items.Count) return;
-        var row = (Row)list.Items[e.Index]; var focused = (e.State & DrawItemState.Selected) != 0;
+        var row = (CareerList.Career)list.Items[e.Index]; var focused = (e.State & DrawItemState.Selected) != 0;
         var back = list.BackColor; var ink = list.ForeColor;
         if (focused) { back = SystemColors.Highlight; ink = SystemColors.HighlightText; }
         if (row.Active && !SystemInformation.HighContrast)

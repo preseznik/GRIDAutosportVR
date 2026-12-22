@@ -1,10 +1,7 @@
 namespace GRIDAutosportVR.Wpf;
 
-using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
-using System.Windows.Automation.Peers;
-using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
@@ -12,8 +9,8 @@ using System.Windows.Input;
 
 // The parts pages are made of. Their looks are in Theme.xaml.
 
-// One entry of a list, with the value it stands for in Choices.
-internal sealed record Choice(string Id, string Label) { public override string ToString() => Label; }
+// One entry of a list, with the value it stands for in Choices. Note: a card's line of explanation.
+internal sealed record Choice(string Id, string Label, string Note = "") { public override string ToString() => Label; }
 
 // A setting's name beside its editor. The editor is announced by the same name.
 internal sealed class SettingRow : ContentControl
@@ -31,7 +28,8 @@ internal sealed class SettingRow : ContentControl
         // In a row with several parts the first one is the editor.
         var editor = Content as FrameworkElement;
         if (editor is Panel panel) editor = panel.Children.OfType<Control>().FirstOrDefault();
-        if (editor is Control && AutomationProperties.GetName(editor).Length == 0) AutomationProperties.SetName(editor, Label);
+        if (editor is KeyButton { Purpose.Length: 0 } key) key.Purpose = Label;
+        else if (editor is Control && AutomationProperties.GetName(editor).Length == 0) AutomationProperties.SetName(editor, Label);
     }
 }
 
@@ -75,117 +73,97 @@ internal sealed class HelpNote : TextBlock
     }
 }
 
-// A whole number between two buttons; it can also be typed. The mouse wheel never changes it.
-[TemplatePart(Name = "PART_Less", Type = typeof(ButtonBase))]
-[TemplatePart(Name = "PART_More", Type = typeof(ButtonBase))]
-[TemplatePart(Name = "PART_Value", Type = typeof(TextBox))]
-internal sealed class Stepper : Control
+// A key that can be changed: a click waits for the next key press.
+internal sealed class KeyButton : Button
 {
-    public static readonly DependencyProperty MinimumProperty = Number(nameof(Minimum), 1);
-    public static readonly DependencyProperty MaximumProperty = Number(nameof(Maximum), 100);
-    public static readonly DependencyProperty ValueProperty = DependencyProperty.Register(nameof(Value), typeof(int), typeof(Stepper),
-        new FrameworkPropertyMetadata(1, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, Changed, Clamp));
-    public int Minimum { get => (int)GetValue(MinimumProperty); set => SetValue(MinimumProperty, value); }
-    public int Maximum { get => (int)GetValue(MaximumProperty); set => SetValue(MaximumProperty, value); }
-    public int Value { get => (int)GetValue(ValueProperty); set => SetValue(ValueProperty, value); }
-    public event Action? ValueChanged;
+    private static readonly DependencyPropertyKey WaitingKey = DependencyProperty.RegisterReadOnly(nameof(Waiting), typeof(bool), typeof(KeyButton), new(false));
+    public static readonly DependencyProperty WaitingProperty = WaitingKey.DependencyProperty;
+    public static readonly RoutedEvent WaitingChangedEvent = EventManager.RegisterRoutedEvent("WaitingChanged", RoutingStrategy.Bubble, typeof(RoutedEventHandler), typeof(KeyButton));
+    private string label = "", purpose = "";
 
-    private ButtonBase? less, more;
-    private TextBox? text;
-    private bool typing;
+    public KeyButton() => InputMethod.SetIsInputMethodEnabled(this, false); // An input method would keep the key for itself.
 
-    public Stepper() { Focusable = false; } // Its text box takes the focus.
+    public bool Waiting => (bool)GetValue(WaitingProperty);
+    // The key's name, shown while none is waited for.
+    public string Label { get => label; set { label = value; Refresh(); } }
+    // What the key is for. Announced with it.
+    public string Purpose { get => purpose; set { purpose = value; Refresh(); } }
+    public string Prompt { get; set; } = ""; // The launcher's message while it waits.
+    // A pressed key: its virtual-key code, and 1 Ctrl, 2 Alt, 4 Shift. True ends the wait.
+    public Func<int, int, bool>? Pressed { get; set; }
 
-    private static DependencyProperty Number(string name, int value) => DependencyProperty.Register(name, typeof(int), typeof(Stepper),
-        new FrameworkPropertyMetadata(value, (stepper, _) => { stepper.CoerceValue(ValueProperty); ((Stepper)stepper).Refresh(); }));
-
-    private static object Clamp(DependencyObject source, object value)
+    protected override void OnClick()
     {
-        var stepper = (Stepper)source;
-        return Math.Clamp((int)value, stepper.Minimum, Math.Max(stepper.Minimum, stepper.Maximum));
+        base.OnClick();
+        Focus(); // A screen reader's click does not.
+        Wait(true);
     }
 
-    private static void Changed(DependencyObject source, DependencyPropertyChangedEventArgs change)
-    {
-        var stepper = (Stepper)source;
-        stepper.Refresh();
-        if (UIElementAutomationPeer.FromElement(stepper) is { } peer)
-            peer.RaisePropertyChangedEvent(RangeValuePatternIdentifiers.ValueProperty, (double)(int)change.OldValue, (double)(int)change.NewValue);
-        stepper.ValueChanged?.Invoke();
-    }
-
-    public override void OnApplyTemplate()
-    {
-        base.OnApplyTemplate();
-        less = GetTemplateChild("PART_Less") as ButtonBase;
-        more = GetTemplateChild("PART_More") as ButtonBase;
-        text = GetTemplateChild("PART_Value") as TextBox;
-        if (less is not null) less.Click += (_, _) => Step(-1);
-        if (more is not null) more.Click += (_, _) => Step(1);
-        if (text is not null)
-        {
-            AutomationProperties.SetName(text, AutomationProperties.GetName(this));
-            text.TextChanged += (_, _) => Typed();
-            text.LostKeyboardFocus += (_, _) => Read();
-            text.GotKeyboardFocus += (_, _) => text.SelectAll();
-        }
-        Refresh();
-    }
+    protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e) { base.OnLostKeyboardFocus(e); Wait(false); }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
-        var step = e.Key switch { Key.Up => 1, Key.Down => -1, _ => 0 };
-        if (step != 0) Step(step);
-        else if (e.Key == Key.Enter) { Read(); text?.SelectAll(); }
-        else return;
-        e.Handled = true;
+        if (!Waiting) return;
+        e.Handled = true; // Also from the button itself: Space and Enter are keys like any other now.
+        if (!e.IsRepeat) Take(e.Key switch { Key.System => e.SystemKey, Key.ImeProcessed => e.ImeProcessedKey, Key.DeadCharProcessed => e.DeadCharProcessedKey, _ => e.Key }, e.KeyboardDevice.Modifiers);
     }
 
-    private void Step(int by) { Read(); Value += by; }
-
-    // Counts while typing, so Save settings is there at once. The box itself is only tidied afterwards.
-    private void Typed()
+    // Windows sends F10, and every key pressed with Alt, as a system key: e.Key is then only Key.System.
+    internal void Take(Key key, ModifierKeys held)
     {
-        if (!Number(out var typed) || typed < Minimum || typed > Maximum) return;
-        typing = true;
-        try { Value = typed; } finally { typing = false; }
+        var code = key switch
+        {
+            Key.LeftCtrl or Key.RightCtrl => VirtualKey.Control, Key.LeftAlt or Key.RightAlt => VirtualKey.Menu, Key.LeftShift or Key.RightShift => VirtualKey.Shift,
+            _ => KeyInterop.VirtualKeyFromKey(key),
+        };
+        var modifiers = (held.HasFlag(ModifierKeys.Control) ? 1 : 0) | (held.HasFlag(ModifierKeys.Alt) ? 2 : 0) | (held.HasFlag(ModifierKeys.Shift) ? 4 : 0);
+        if (Pressed is null || Pressed(code, modifiers)) Wait(false);
     }
 
-    // What was typed; anything but a number puts the value back.
-    private void Read()
+    private void Wait(bool value)
     {
-        if (Number(out var typed)) Value = typed;
-        Refresh();
-    }
-
-    private bool Number(out int typed)
-    {
-        typed = 0;
-        return text is not null && int.TryParse(text.Text, NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite, CultureInfo.CurrentCulture, out typed);
+        if (Waiting == value) return;
+        SetValue(WaitingKey, value); Refresh();
+        RaiseEvent(new RoutedEventArgs(WaitingChangedEvent, this));
     }
 
     private void Refresh()
     {
-        if (text is not null && !typing) text.Text = Value.ToString(CultureInfo.CurrentCulture);
-        if (less is not null) less.IsEnabled = Value > Minimum;
-        if (more is not null) more.IsEnabled = Value < Maximum;
+        Content = Waiting ? ShortcutCapture.Waiting : label;
+        AutomationProperties.SetName(this, $"{purpose}: {Content}");
+    }
+}
+
+// Rows side by side in as many equal columns as have room for them.
+internal sealed class Columns : Panel
+{
+    private const double Gap = 24;
+    public double Narrowest { get; set; } = 270;
+
+    private int Count(double width) => double.IsInfinity(width) ? 1 : Math.Max(1, (int)((width + Gap) / (Narrowest + Gap)));
+
+    protected override Size MeasureOverride(Size available)
+    {
+        var columns = Count(available.Width);
+        var width = double.IsInfinity(available.Width) ? available.Width : (available.Width - (columns - 1) * Gap) / columns;
+        foreach (UIElement child in InternalChildren) child.Measure(new(width, double.PositiveInfinity));
+        return new(double.IsInfinity(available.Width) ? InternalChildren.Cast<UIElement>().Select(child => child.DesiredSize.Width).DefaultIfEmpty().Max() : available.Width,
+            InternalChildren.Cast<UIElement>().Chunk(columns).Sum(row => row.Max(child => child.DesiredSize.Height)));
     }
 
-    protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
-
-    private sealed class Peer(Stepper owner) : FrameworkElementAutomationPeer(owner), IRangeValueProvider
+    protected override Size ArrangeOverride(Size size)
     {
-        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Spinner;
-        protected override string GetClassNameCore() => nameof(Stepper);
-        public override object? GetPattern(PatternInterface pattern) => pattern == PatternInterface.RangeValue ? this : base.GetPattern(pattern);
-        public double Value => owner.Value;
-        public double Minimum => owner.Minimum;
-        public double Maximum => owner.Maximum;
-        public double SmallChange => 1;
-        public double LargeChange => 1;
-        public bool IsReadOnly => !owner.IsEnabled;
-        public void SetValue(double value) { if (!owner.IsEnabled) throw new ElementNotEnabledException(); owner.Value = (int)Math.Round(value); }
+        var columns = Count(size.Width);
+        var width = (size.Width - (columns - 1) * Gap) / columns;
+        var top = 0d;
+        foreach (var row in InternalChildren.Cast<UIElement>().Chunk(columns))
+        {
+            var height = row.Max(child => child.DesiredSize.Height);
+            for (var i = 0; i < row.Length; ++i) row[i].Arrange(new(Math.Round(i * (width + Gap)), top, Math.Round(width), height));
+            top += height;
+        }
+        return size;
     }
 }
 
@@ -203,6 +181,9 @@ internal static class Editors
 
     // An unknown value shows the first entry.
     internal static void Pick(this Selector list, string id) => list.SelectedItem = list.Items.OfType<Choice>().FirstOrDefault(choice => choice.Id == id) ?? list.Items.OfType<Choice>().FirstOrDefault();
+
+    // An unknown value shows none.
+    internal static void PickOrNone(this Selector list, string id) => list.SelectedItem = list.Items.OfType<Choice>().FirstOrDefault(choice => choice.Id == id);
 
     internal static void Fill(this ItemsControl list, IEnumerable<(string Id, string Label)> choices) => list.ItemsSource = choices.Select(choice => new Choice(choice.Id, choice.Label)).ToArray();
 }

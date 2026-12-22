@@ -36,6 +36,9 @@ internal static class DeviceRecenter
             throw new IOException(action + " needs a controller or wheel button or hat direction.");
     }
 
+    // A button from the binding window as the recenter or flat screen button.
+    public static DrivingBinding For(DrivingBinding binding, string action = "Recenter") { var button = binding with { Action = action }; Validate(button, action); return button; }
+
     public static string ToJson(DrivingBinding binding, string action = "Recenter") { Validate(binding, action); return JsonSerializer.Serialize(binding); }
 
     public static DrivingBinding FromJson(string json, string action = "Recenter", string key = "recenterDevice")

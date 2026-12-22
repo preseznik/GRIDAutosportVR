@@ -1,7 +1,6 @@
 namespace GRIDAutosportVR.Wpf;
 
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 
@@ -51,18 +50,4 @@ internal static class Artwork
 internal sealed class FormsOwner(Window window) : System.Windows.Forms.IWin32Window
 {
     public nint Handle { get; } = new WindowInteropHelper(window).EnsureHandle();
-}
-
-// A page that is still only in Classic.
-internal sealed class LaterPage(string title) : ISettingsPage
-{
-    public string Title => title;
-    public FrameworkElement Body { get; } = new Grid();
-    public IReadOnlyList<Section> Sections => [];
-    public string Lead => $"This page is not in the new launcher yet. Your {title} settings are kept and used as saved. To change them, start the launcher without --modern.";
-    public event Action? Edited { add { } remove { } }
-    public void Show(Choices choices) { }
-    public Choices Apply(Choices choices) => choices;
-    public void ShowCatalog(ContentCatalog catalog) { }
-    public void ShowState(LauncherActions can, Choices choices) { }
 }

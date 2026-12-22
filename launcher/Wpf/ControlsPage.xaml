@@ -1,0 +1,108 @@
+<w:LauncherPage x:Class="GRIDAutosportVR.Wpf.ControlsPage" x:ClassModifier="internal"
+         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:w="clr-namespace:GRIDAutosportVR.Wpf">
+    <StackPanel>
+        <w:ShortcutEditors x:Name="Shortcuts"/>
+        <w:SettingRow Label=""><w:HelpNote x:Name="ShortcutNote" Margin="0,2,0,4"/></w:SettingRow>
+
+        <w:Section x:Name="ButtonsSection" Header="Controller / wheel buttons">
+            <StackPanel>
+                <w:SettingRow Label="Recenter">
+                    <StackPanel>
+                        <TextBlock x:Name="RecenterDeviceName" Style="{StaticResource Hint}" Margin="0,8,0,8"/>
+                        <WrapPanel>
+                            <Button x:Name="BindRecenter" Content="Bind controller / wheel…" Margin="0,0,10,8" AutomationProperties.Name="Bind recenter to a controller or wheel"/>
+                            <Button x:Name="ClearRecenter" Content="Clear" Margin="0,0,10,8" AutomationProperties.Name="Clear the recenter button"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </w:SettingRow>
+                <w:SettingRow Label="Flat screen">
+                    <StackPanel>
+                        <TextBlock x:Name="FlatDeviceName" Style="{StaticResource Hint}" Margin="0,8,0,8"/>
+                        <WrapPanel>
+                            <Button x:Name="BindFlat" Content="Bind controller / wheel…" Margin="0,0,10,8" AutomationProperties.Name="Bind flat screen to a controller or wheel"/>
+                            <Button x:Name="ClearFlat" Content="Clear" Margin="0,0,10,8" AutomationProperties.Name="Clear the flat screen button"/>
+                        </WrapPanel>
+                        <w:HelpNote x:Name="DeviceButtonNote" Margin="0,0,0,4"/>
+                    </StackPanel>
+                </w:SettingRow>
+            </StackPanel>
+        </w:Section>
+
+        <w:Section x:Name="AlignmentSection" Header="Recenter alignment">
+            <w:SettingRow Label="Horizon">
+                <StackPanel><CheckBox x:Name="KeepHorizonLevel" Content="Keep horizon level when recentering" MinHeight="34" AutomationProperties.Name="Keep horizon level when recentering"/><w:HelpNote x:Name="AlignmentNote" Margin="0,2,0,4"/></StackPanel>
+            </w:SettingRow>
+        </w:Section>
+
+        <w:Section x:Name="DrivingSection" Header="Driving controls">
+            <StackPanel>
+                <w:DrivingEditors x:Name="Driving"/>
+                <w:SettingRow Label=""><StackPanel><w:HelpNote x:Name="DrivingRuntimeNote" Margin="0,0,0,8"/><w:HelpNote x:Name="DrivingNote" Margin="0,0,0,4"/></StackPanel></w:SettingRow>
+            </StackPanel>
+        </w:Section>
+
+        <w:Section x:Name="FeedbackSection" Header="Force feedback">
+            <StackPanel>
+                <w:SettingRow Label="Launcher settings"><CheckBox x:Name="ForceFeedbackOverride" Style="{StaticResource Switch}" Content="Use launcher force feedback" AutomationProperties.Name="Use launcher force feedback"/></w:SettingRow>
+                <StackPanel x:Name="ForceFeedback">
+                    <w:SettingRow Label="Wheel weight"><w:ValueSlider x:Name="ForceFeedbackWeight" Suffix="%"/></w:SettingRow>
+                    <w:SettingRow Label="Strength"><w:ValueSlider x:Name="ForceFeedbackStrength" Suffix="%" AutomationProperties.Name="Force feedback strength"/></w:SettingRow>
+                    <w:SettingRow Label="Vibration"><w:ValueSlider x:Name="ForceFeedbackVibration" Suffix="%" AutomationProperties.Name="Force feedback vibration"/></w:SettingRow>
+                </StackPanel>
+                <w:SettingRow Label=""><w:HelpNote x:Name="ForceFeedbackNote" Margin="0,0,0,8"/></w:SettingRow>
+                <w:SettingRow Label="Controller rumble">
+                    <StackPanel><w:ValueSlider x:Name="RumbleStrength" Suffix="%"/><w:HelpNote x:Name="RumbleNote" Margin="0,4,0,8"/></StackPanel>
+                </w:SettingRow>
+                <w:SettingRow Label="Engine"><w:ValueSlider x:Name="EngineRumble" Suffix="%" AutomationProperties.Name="Engine rumble"/></w:SettingRow>
+                <w:SettingRow Label="Braking">
+                    <StackPanel><w:ValueSlider x:Name="BrakeRumble" Suffix="%" AutomationProperties.Name="Braking rumble"/><w:HelpNote x:Name="RumbleEffectNote" Margin="0,4,0,4"/></StackPanel>
+                </w:SettingRow>
+            </StackPanel>
+        </w:Section>
+
+        <w:Section x:Name="WheelSection" Header="Cockpit steering wheel">
+            <StackPanel>
+                <w:SettingRow Label="Cockpit wheel"><ListBox x:Name="CockpitWheel" Style="{StaticResource Segments}" MaxWidth="460"/></w:SettingRow>
+                <w:SettingRow x:Name="RotationRow" Label="Your wheel's rotation">
+                    <StackPanel><w:Stepper x:Name="WheelRotation" Suffix="°" AutomationProperties.Name="Your wheel's rotation in degrees"/><w:HelpNote x:Name="CockpitWheelNote" Margin="0,8,0,8"/></StackPanel>
+                </w:SettingRow>
+                <w:SettingRow Label="Steering corrections">
+                    <StackPanel><CheckBox x:Name="RemoveSteeringCorrections" Style="{StaticResource Switch}" Content="Remove artificial corrections" MinHeight="34" AutomationProperties.Name="Remove artificial steering corrections"/><w:HelpNote x:Name="SteeringNote" Margin="0,2,0,4"/></StackPanel>
+                </w:SettingRow>
+            </StackPanel>
+        </w:Section>
+
+        <w:Section x:Name="SeatSection" Header="Seat position">
+            <StackPanel>
+                <StackPanel x:Name="Seat">
+                    <w:SettingRow Label="Car"><ComboBox x:Name="SeatCar" AutomationProperties.Name="Seat position for car"/></w:SettingRow>
+                    <w:SettingRow Label="Right"><w:Stepper x:Name="SeatRight" Suffix=" cm" Decimals="1"/></w:SettingRow>
+                    <w:SettingRow Label="Forward"><w:Stepper x:Name="SeatForward" Suffix=" cm" Decimals="1"/></w:SettingRow>
+                    <w:SettingRow Label="Height"><w:Stepper x:Name="SeatUp" Suffix=" cm" Decimals="1"/></w:SettingRow>
+                    <w:SettingRow Label="">
+                        <WrapPanel>
+                            <Button x:Name="ResetSeat" Content="Reset this car" Margin="0,0,10,8"/>
+                            <Button x:Name="ResetAllSeats" Content="Reset all cars" Margin="0,0,10,8"/>
+                        </WrapPanel>
+                    </w:SettingRow>
+                </StackPanel>
+                <w:SettingRow Label=""><StackPanel><TextBlock x:Name="SeatSummary" Style="{StaticResource Hint}" Margin="0,0,0,8"/><w:HelpNote x:Name="SeatNote" Margin="0,0,0,4"/></StackPanel></w:SettingRow>
+            </StackPanel>
+        </w:Section>
+
+        <w:Section x:Name="PanelSection" Header="Panel controls">
+            <StackPanel>
+                <w:HelpNote x:Name="PanelNote" Margin="0,0,0,12"/>
+                <StackPanel x:Name="PanelRows"/>
+                <w:SettingRow x:Name="PanelActions" Label="">
+                    <WrapPanel>
+                        <Button x:Name="PanelDefaults" Content="Default keys and controller" Margin="0,4,10,8"/>
+                        <Button x:Name="PanelWheelDpad" Content="Wheel D-pad to move" Margin="0,4,10,8"/>
+                    </WrapPanel>
+                </w:SettingRow>
+            </StackPanel>
+        </w:Section>
+    </StackPanel>
+</w:LauncherPage>

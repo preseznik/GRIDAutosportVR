@@ -19,6 +19,10 @@ internal static class PanelControls
     public const int Count = 13, Save = 10, Cancel = 11, Reset = 12;
     // The keyboard's own keys for save, cancel and reset (not rebindable).
     public static readonly string[] FixedKeys = ["Enter", "Esc", "Backspace"];
+
+    public const string DefaultsNotice = "Panel keys and controller buttons reset (Tab, the arrows, - and +, H; left stick click, D-pad, LB / RB, LT / RT, X, A, B, Y). Save settings or launch to keep them.",
+        XboxOnWheelNotice = "That is an Xbox controller button: the Xbox controller column already reads it, and wheel column buttons are not kept from the game.";
+    public static string MovedNotice(string button, int from, int to) => $"{button} moved from {Actions[from]} to {Actions[to]}.";
 }
 
 // Xbox controller buttons per action, as short names (or "none"), in PanelControls.Actions order.
@@ -101,6 +105,27 @@ internal static class PanelWheel
         var bound = bindings.Select(b => b is not null && b.DeviceId == binding.DeviceId && b.Input == binding.Input ? null : b).ToArray();
         bound[index] = binding;
         return bound;
+    }
+
+    // As shown: a value that cannot be read binds nothing.
+    public static DrivingBinding?[] Shown(string value)
+    {
+        try { return Parse(value); }
+        catch (Exception error) when (error is JsonException or IOException) { return new DrivingBinding?[PanelControls.Count]; }
+    }
+
+    // The D-pad of the first connected wheel or other DirectInput controller, and the message. No
+    // bindings: none is connected, or it cannot be used.
+    public static (DrivingBinding?[]? Bindings, string Notice) BindConnectedDpad(DrivingBinding?[] bindings, nint window)
+    {
+        try
+        {
+            using var input = new DrivingInput(window);
+            if (input.Devices.FirstOrDefault(device => !device.Xbox) is not { } device) return (null, "No wheel is connected. Connect it, then try again.");
+            return (BindDpad(bindings, device.Id, device.Name, device.Product),
+                $"{device.Name}: its D-pad moves the seat and HUD. Bind open, save and cancel to spare buttons below, or use the keyboard or controller for them.");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or DllNotFoundException) { return (null, "Wheel D-pad: " + error.Message); }
     }
 
     // The bindings with a device's D-pad (hat) as up, down, back and forward.

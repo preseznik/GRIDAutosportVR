@@ -1,0 +1,22 @@
+<w:LauncherPage x:Class="GRIDAutosportVR.Wpf.ProfilePage" x:ClassModifier="internal"
+         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:w="clr-namespace:GRIDAutosportVR.Wpf">
+    <StackPanel>
+        <ListBox x:Name="CareerProfiles" Style="{StaticResource Careers}" AutomationProperties.Name="Career profiles"/>
+        <TextBlock x:Name="CareerMessage" Style="{StaticResource Hint}" Margin="0,10,0,12" AutomationProperties.LiveSetting="Polite"/>
+        <WrapPanel Margin="0,0,0,10">
+            <Button x:Name="UseProfile" Content="Use this profile" Margin="0,0,10,8"/>
+            <Button x:Name="CreateProfile" Content="Create new profile…" Margin="0,0,10,8"/>
+            <Button x:Name="DeleteProfile" Content="Delete profile…" Margin="0,0,10,8"/>
+            <Button x:Name="RefreshProfiles" Content="Refresh" Margin="0,0,10,8"/>
+        </WrapPanel>
+        <w:SettingRow Label="Name"><TextBlock x:Name="CareerName" Style="{StaticResource Value}"/></w:SettingRow>
+        <w:SettingRow Label="Career"><TextBlock x:Name="CareerStatus" Style="{StaticResource Value}"/></w:SettingRow>
+        <w:SettingRow Label="Progress"><TextBlock x:Name="CareerProgress" Style="{StaticResource Value}"/></w:SettingRow>
+        <w:SettingRow Label="Last saved"><TextBlock x:Name="CareerSaved" Style="{StaticResource Value}"/></w:SettingRow>
+        <w:SettingRow Label="Save files"><TextBlock x:Name="CareerFiles" Style="{StaticResource Value}"/></w:SettingRow>
+        <w:HelpNote x:Name="CareerNote" Margin="0,14,0,10"/>
+        <w:HelpNote x:Name="FreshCareerNote"/>
+    </StackPanel>
+</w:LauncherPage>

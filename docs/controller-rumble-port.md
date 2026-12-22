@@ -205,7 +205,7 @@ Put three sliders under the mod's existing force feedback / controls area:
 - Validate on load and save. An invalid value falls back to the default.
 - Only pass a setting to the bridge when it differs from "off": strength ≠ 100, engine or braking > 0.
 
-Adapt the help text from `RumbleHelp` / `RumbleEffectsHelp` in [MainForm.cs](../launcher/Classic/MainForm.cs). Keep the facts:
+Adapt the help text from `RumbleNotes` / `RumbleEffectNotes` in [SettingHelp.cs](../launcher/Core/SettingHelp.cs). Keep the facts:
 - the game's rumble is weak;
 - 100% is the game's own;
 - the game's Vibration setting still applies;

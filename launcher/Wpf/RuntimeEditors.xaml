@@ -1,0 +1,12 @@
+<w:SettingsPart x:Class="GRIDAutosportVR.Wpf.RuntimeEditors" x:ClassModifier="internal"
+         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:w="clr-namespace:GRIDAutosportVR.Wpf">
+    <w:SettingRow Label="VR runtime">
+        <StackPanel>
+            <ComboBox x:Name="Runtime"/>
+            <TextBlock x:Name="RuntimeStatus" Style="{StaticResource Hint}" Margin="0,6,0,4"/>
+            <w:HelpNote x:Name="RuntimeNote" Margin="0,0,0,4"/>
+        </StackPanel>
+    </w:SettingRow>
+</w:SettingsPart>

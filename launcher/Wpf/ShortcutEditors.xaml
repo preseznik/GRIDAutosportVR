@@ -1,0 +1,13 @@
+<w:SettingsPart x:Class="GRIDAutosportVR.Wpf.ShortcutEditors" x:ClassModifier="internal"
+         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:w="clr-namespace:GRIDAutosportVR.Wpf">
+    <StackPanel>
+        <w:SettingRow Label="Recenter">
+            <StackPanel><w:KeyButton x:Name="RecenterKey"/><TextBlock x:Name="RecenterHint" Style="{StaticResource Hint}" Margin="0,6,0,4"/></StackPanel>
+        </w:SettingRow>
+        <w:SettingRow Label="Flat screen">
+            <StackPanel><w:KeyButton x:Name="FlatScreenKey"/><TextBlock x:Name="FlatHint" Style="{StaticResource Hint}" Margin="0,6,0,4"/></StackPanel>
+        </w:SettingRow>
+    </StackPanel>
+</w:SettingsPart>

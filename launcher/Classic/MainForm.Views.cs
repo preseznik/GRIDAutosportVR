@@ -36,18 +36,18 @@ internal sealed partial class MainForm
         foreach (var editor in new Control[] { car, track, timeOfDay, laps, vrCockpit }) simpleEventRows.Add(Row(play, editor));
         foreach (var editor in new Control[] { opponents, opponentCars }) simpleRaceRows.Add(Row(play, editor));
         simpleEventRows.Add(Move(play, sessionSummary));
-        Note(play, "Normal opens the game's own menus. Practice starts the chosen car and track on your own; Race adds computer-controlled opponents. Connect your headset to its 32-bit OpenXR runtime, then Launch VR.");
+        Note(play, SettingHelp.QuickPlayNotes);
 
         QuickSection(performance, "Performance");
         Row(performance, graphicsPreset); Move(performance, Named("GraphicsPresetActions")); Move(performance, presetHint);
         Row(performance, vrMsaa); Row(performance, lastPerformance);
         Row(performance, renderScale); Move(performance, refreshHeadset); Row(performance, vrSummary);
-        Note(performance, "Recommend for this PC suggests a preset and VR render scale from your last VR session, or from your graphics card and headset. Game settings keeps the quality you chose in GRID Autosport. Save or launch to keep your choices.");
+        Note(performance, SettingHelp.QuickPerformanceNotes);
         QuickSection(performance, "Controls & comfort");
         Row(performance, recenter); Row(performance, flatKeyButton); Move(performance, Named("DrivingActions")); Row(performance, hudShow);
         var comfort = new FlowLayoutPanel { Name = "SimpleComfortActions", AutoSize = true, WrapContents = true, Margin = new Padding(0, 0, 0, 8) };
         comfort.Controls.Add(simpleSeat); Fixed(performance, comfort);
-        Note(performance, "Advanced shows every graphics, VR, controls and runtime option. Switching views keeps every choice, including ones Simple does not show.");
+        Note(performance, SettingHelp.SimpleViewNotes);
 
         simpleSeat.Click += (_, _) =>
         {
@@ -72,7 +72,7 @@ internal sealed partial class MainForm
             try { LauncherSettings.SaveWindow(window); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { notice.Text = "View preference could not be saved: " + error.Message; }
         };
-        tips.SetToolTip(viewPicker, "Simple shows the essential setup on one page. Advanced shows every option. Switching views never changes or saves a setting.");
+        tips.SetToolTip(viewPicker, SettingHelp.ViewTip);
         Disposed += (_, _) => { foreach (var page in fullPages.Append(quickPage)) if (page.Parent is null) page.Dispose(); };
 
         VerticalStack Stack(VerticalStack stack) { quickOrder.Add((stack, [])); return stack; }

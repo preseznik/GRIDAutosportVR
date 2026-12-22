@@ -42,7 +42,7 @@ internal sealed partial class MainForm
         actions.Controls.AddRange([defaultSeatKeys, wheelDpad]);
         seat.Controls.Add(actions);
         wheelDpad.Click += (_, _) => BindWheelDpad();
-        seat.Controls.Add(TextLabel("In the cockpit, the open key or button (Tab, or the left stick click on an Xbox controller) opens the seat panel; the Seat / HUD page key or button (H, X) switches to placing the HUD (with Follow view off). Up and down move the seat or HUD up and down, back and forward move the seat back and forward or the HUD closer and further, sideways moves it left and right (on the keyboard also Shift with back and forward), and smaller / larger size the HUD; held, they repeat. Save and close keeps both, Cancel undoes, Reset clears the page shown. Keyboard, controller and wheel all work at once. While the panel is open the game sees neither its keys nor the Xbox controller; wheel buttons still reach the game, so bind ones the game does not use. Click a keyboard key, then press the new key (Backspace: none, for the optional ones; Escape cancels). Wheel D-pad to move binds the D-pad of a connected wheel to up, down, back and forward. Save settings or launch to keep changes."));
+        seat.Controls.Add(TextLabel(SettingHelp.PanelNotes));
     }
 
     private void ShowPanelControls(Choices choices)
@@ -54,8 +54,7 @@ internal sealed partial class MainForm
             for (var i = 0; i < PanelControls.Count; ++i) panelPadBoxes[i].SelectedIndex = Array.FindIndex(PanelPad.Buttons, b => b.Name == names[i]);
         }
         finally { applyingPanel = false; }
-        try { panelWheel = PanelWheel.Parse(choices.PanelWheel); }
-        catch (Exception error) when (error is System.Text.Json.JsonException or IOException) { panelWheel = new DrivingBinding?[PanelControls.Count]; }
+        panelWheel = PanelWheel.Shown(choices.PanelWheel);
         UpdatePanelWheel();
     }
 
@@ -70,7 +69,7 @@ internal sealed partial class MainForm
             applyingPanel = true;
             try { panelPadBoxes[from].SelectedIndex = 0; }
             finally { applyingPanel = false; }
-            notice.Text = $"{chosen.Label} moved from {PanelControls.Actions[from]} to {PanelControls.Actions[index]}.";
+            notice.Text = PanelControls.MovedNotice(chosen.Label, from, index);
         }
         ChoiceEdited();
     }
@@ -83,24 +82,16 @@ internal sealed partial class MainForm
             if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Bindings.FirstOrDefault() is not { } binding) return;
             panelWheel = PanelWheel.Bind(panelWheel, index, binding);
             UpdatePanelWheel(); ChoiceEdited();
-            if (binding.DeviceType == "xinput_pad") notice.Text = "That is an Xbox controller button: the Xbox controller column already reads it, and wheel column buttons are not kept from the game.";
+            if (binding.DeviceType == "xinput_pad") notice.Text = PanelControls.XboxOnWheelNotice;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { notice.Text = "Wheel button: " + error.Message; }
     }
 
-    // The D-pad (hat) of the first connected wheel or other DirectInput controller: up, down, back, forward.
     private void BindWheelDpad()
     {
-        try
-        {
-            using var input = new DrivingInput(Handle);
-            var device = input.Devices.FirstOrDefault(d => !d.Xbox);
-            if (device is null) { notice.Text = "No wheel is connected. Connect it, then try again."; return; }
-            panelWheel = PanelWheel.BindDpad(panelWheel, device.Id, device.Name, device.Product);
-            UpdatePanelWheel(); ChoiceEdited();
-            notice.Text = $"{device.Name}: its D-pad moves the seat and HUD. Bind open, save and cancel to spare buttons below, or use the keyboard or controller for them.";
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or DllNotFoundException) { notice.Text = "Wheel D-pad: " + error.Message; }
+        var (bindings, message) = PanelWheel.BindConnectedDpad(panelWheel, Handle);
+        if (bindings is not null) { panelWheel = bindings; UpdatePanelWheel(); ChoiceEdited(); }
+        notice.Text = message;
     }
 
     private void UpdatePanelWheel()
