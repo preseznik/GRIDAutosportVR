@@ -617,7 +617,7 @@ bool AutosportFlatScreenShortcut(unsigned& key, unsigned& modifiers) {
     key = parsedKey; modifiers = parsedModifiers;
     return valid;
 }
-// The launcher's controller / wheel buttons (launcher/DeviceRecenter.cs) drop NAME.request into this
+// The launcher's controller / wheel buttons (launcher/Core/DeviceRecenter.cs) drop NAME.request into this
 // play session's folder; each is checked every 100 ms and consumed here.
 bool takeDeviceRequest(const wchar_t* name, ULONGLONG& checkedAt) {
     if (!regularPlay || !*directory) return false;

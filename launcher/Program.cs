@@ -11,6 +11,7 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        DesktopServices.Current = new WindowsFormsServices();
         if (args.Length > 0 && args[0] == "--self-test") return SelfTests.Run(args.Length > 1 ? args[1] : null);
         // The career reader's child process (CareerSaves.cs), started by the launcher with CFG off.
         if (args is ["--read-careers", var careerRequest]) return CareerSaves.Child(careerRequest);

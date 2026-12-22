@@ -16,10 +16,10 @@ The reference code:
 | What | Where |
 |---|---|
 | Whole bridge side, with the reasons in its header comment | [bridge/rumble.cpp](../bridge/rumble.cpp) |
-| Launcher: motion staging | [launcher/GraphicsCatalog.cs](../launcher/GraphicsCatalog.cs) (`ApplyMotion`) |
-| Launcher: session plan | [launcher/VrPlaySession.cs](../launcher/VrPlaySession.cs) (`PlanSessionSettings`) |
-| Launcher: settings | [launcher/LauncherSettings.cs](../launcher/LauncherSettings.cs) (`Choices`) |
-| Launcher: UI and help text | [launcher/MainForm.cs](../launcher/MainForm.cs) |
+| Launcher: motion staging | [launcher/Core/GraphicsCatalog.cs](../launcher/Core/GraphicsCatalog.cs) (`ApplyMotion`) |
+| Launcher: session plan | [launcher/Core/VrPlaySession.cs](../launcher/Core/VrPlaySession.cs) (`PlanSessionSettings`) |
+| Launcher: settings | [launcher/Core/LauncherSettings.cs](../launcher/Core/LauncherSettings.cs) (`Choices`) |
+| Launcher: UI and help text | [launcher/Classic/MainForm.cs](../launcher/Classic/MainForm.cs) |
 | User-facing description | [CHANGELOG.md](../CHANGELOG.md), the 0.2.16 entry |
 
 Port the behaviour, not the code. Each mod has its own hook helpers, settings route, logging and file-restore machinery, so use those. Copy formulas and constants as given here.
@@ -205,7 +205,7 @@ Put three sliders under the mod's existing force feedback / controls area:
 - Validate on load and save. An invalid value falls back to the default.
 - Only pass a setting to the bridge when it differs from "off": strength ≠ 100, engine or braking > 0.
 
-Adapt the help text from `RumbleHelp` / `RumbleEffectsHelp` in [MainForm.cs](../launcher/MainForm.cs). Keep the facts:
+Adapt the help text from `RumbleHelp` / `RumbleEffectsHelp` in [MainForm.cs](../launcher/Classic/MainForm.cs). Keep the facts:
 - the game's rumble is weak;
 - 100% is the game's own;
 - the game's Vibration setting still applies;

@@ -4,7 +4,7 @@ Stages the career reader's emulator: unicorn.dll from the pinned Unicorn 2.1.4 w
 
 .DESCRIPTION
 The launcher reads career details (Profile tab) by running the game's own save codec from the installed
-GRIDAutosport_avx.exe under Unicorn (launcher/CareerSaves.cs). This downloads the pinned wheel and its
+GRIDAutosport_avx.exe under Unicorn (launcher/Core/CareerSaves.cs). This downloads the pinned wheel and its
 source distribution once into .deps\career-unicorn (checked by SHA-256, as GRID2VR does), writes
 unicorn.dll to -Destination and, with -Notices, the GPLv2 source and a README for licenses\Unicorn.
 #>
@@ -19,7 +19,7 @@ $wheel = @{ Path = '70/3d/de7be9bd1addabe6d8a1369381f8a080400c349850e978689c5e18
             Sha = 'd7107500c64ce5c168fbff6bef9485b5db1350050036f4cea568650cf8bdbdf5' }
 $source = @{ Path = 'b2/1b/b4248aa8422e86de690cf8e85cf8feae4c33405a097d1ebe71570bdaa6f5/unicorn-2.1.4.tar.gz'
              Sha = '00567a70e323f749b419cd86bee4f9115beab7ebba32194581c090cbb7c59cff' }
-$dllSha = '010d85dce84b8f6ffaec3d5420f1b5f7768f859eb831be574c7da23e656ee8f1'  # launcher/CareerSaves.cs UnicornSha256
+$dllSha = '010d85dce84b8f6ffaec3d5420f1b5f7768f859eb831be574c7da23e656ee8f1'  # launcher/Core/CareerSaves.cs UnicornSha256
 
 function Get-Distribution($item) {
     New-Item -ItemType Directory -Path $cache -Force | Out-Null

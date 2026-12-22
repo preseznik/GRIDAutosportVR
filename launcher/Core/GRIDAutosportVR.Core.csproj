@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The launcher's logic, without a UI framework: the Classic and the WPF windows both use it. -->
+  <PropertyGroup>
+    <AssemblyName>GRIDAutosportVR.Core</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="GRIDAutosportVR" />
+    <!-- Written by tools/build_graphics_catalog.py from the game's hardware_settings_options.xml. -->
+    <EmbeddedResource Include="..\data\graphics-options.json" LogicalName="GRIDAutosportVR.GraphicsOptions.json" />
+    <EmbeddedResource Include="..\data\released-installers.json" LogicalName="GRIDAutosportVR.ReleasedInstallers.json" />
+    <!-- Written by tools/build_cockpit_texture_pack.py; without it the cockpit texture option is hidden. -->
+    <EmbeddedResource Include="..\assets\cockpit-texture-pack.json" LogicalName="GRIDAutosportVR.CockpitPack.json" Condition="Exists('..\assets\cockpit-texture-pack.json')" />
+  </ItemGroup>
+</Project>

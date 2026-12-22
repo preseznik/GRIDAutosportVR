@@ -1,37 +1,25 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <RootNamespace>GRIDAutosportVR</RootNamespace>
     <AssemblyName>GRIDAutosportVR</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>assets\logo.ico</ApplicationIcon>
-    <Version>0.1.0</Version>
-    <ReleaseChannel Condition="'$(ReleaseChannel)' == ''">Experimental</ReleaseChannel>
-    <BuildUtc Condition="'$(BuildUtc)' == ''">Development build</BuildUtc>
-    <BuildRevision Condition="'$(BuildRevision)' == ''">local</BuildRevision>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <PublishTrimmed>false</PublishTrimmed>
+    <!-- Core is its own project in this folder. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Core\**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
-    <AssemblyMetadata Include="ReleaseChannel" Value="$(ReleaseChannel)" />
-    <AssemblyMetadata Include="BuildUtc" Value="$(BuildUtc)" />
-    <AssemblyMetadata Include="BuildRevision" Value="$(BuildRevision)" />
+    <ProjectReference Include="Core\GRIDAutosportVR.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <EmbeddedResource Include="assets\logo-display.png" LogicalName="GRIDAutosportVR.logo-display.png" />
     <EmbeddedResource Include="assets\logo.ico" LogicalName="GRIDAutosportVR.logo.ico" />
-    <!-- Written by tools/build_graphics_catalog.py from the game's hardware_settings_options.xml. -->
-    <EmbeddedResource Include="data\graphics-options.json" LogicalName="GRIDAutosportVR.GraphicsOptions.json" />
-    <EmbeddedResource Include="data\released-installers.json" LogicalName="GRIDAutosportVR.ReleasedInstallers.json" />
-    <!-- Written by tools/build_cockpit_texture_pack.py; without it the cockpit texture option is hidden. -->
-    <EmbeddedResource Include="assets\cockpit-texture-pack.json" LogicalName="GRIDAutosportVR.CockpitPack.json" Condition="Exists('assets\cockpit-texture-pack.json')" />
     <Content Condition="Exists('..\artifacts\probe\AutosportXRProbe.exe')" Include="..\artifacts\probe\AutosportXRProbe.exe" Link="probe\AutosportXRProbe.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <Content Condition="Exists('..\artifacts\driving-input-build\Release\driving_input.dll')" Include="..\artifacts\driving-input-build\Release\driving_input.dll" Link="driving_input.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <Content Condition="Exists('..\artifacts\bridge-build\Release\gasxr.dll')" Include="..\artifacts\bridge-build\Release\gasxr.dll" Link="renderer\gasxr.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
