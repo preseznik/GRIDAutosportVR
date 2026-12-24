@@ -59,17 +59,20 @@ void __cdecl AutosportDrawFrontendOverlay(void* renderer, void* root, void* came
     // (info panel, wipes) would be stuck to the view. The FE manager's three non-HUD passes
     // (RVA 1B7B63, 1B7B98, 1B7C09) all come here; skip them for those shots only.
     if (AutosportPreRaceIntro3D()) return;
-    // Stereo race (car camera live, not the seated screen): the first of those passes still draws
-    // the loading screen's lower panel, a dark band with its grey progress bar, laid out for half
-    // the game's window per eye. With an 800x600 window it falls below the eye image; with a 16:9
-    // one it covers the bottom fifth of the view (3840x2160: eye rows 80-100% on xr-sim, 22 Nov),
-    // and skipping this pass removed only that. So it is skipped there; the HUD (0x1B7AEB) and the
-    // other passes still draw, and the seated screen (loading, intro shots, pause) keeps it.
-    // Only with the car camera live: Normal play's main menus are a scene too (they follow a
-    // StateLoading), and this pass draws them; 0.2.3 skipped it there and the menus vanished.
-    if (_ReturnAddress() == frontendPass1 && AutosportCarCameraLive() && !AutosportFlatScreen()) {
+    // Race (car camera live; in stereo, or on the seated screen by the flat screen toggle): the first
+    // of those passes still draws the loading screen's lower panel, a dark band with its grey progress
+    // bar, laid out for half the game's window per eye. With an 800x600 window it falls below the eye
+    // image; with a 16:9 one it covers the bottom fifth of the view (3840x2160: eye rows 80-100% on
+    // xr-sim, 22 Nov), and skipping this pass removed only that. So it is skipped there; the HUD
+    // (0x1B7AEB) and the other passes still draw, and loading, intro shots and the pause menu keep it.
+    // So does a replay, whose controls it draws (cutReplayMenu removes the band there). Only then:
+    // Normal play's main menus are a scene too (they follow a StateLoading), and this pass draws them;
+    // 0.2.3 skipped it there and the menus vanished.
+    // A video over the scene keeps every pass.
+    if (_ReturnAddress() == frontendPass1 && !AutosportSceneVideo() && !AutosportIntroVideo() &&
+        AutosportCarCameraLive() && !AutosportReplayShown()) {
         static LONG logged;
-        if (InterlockedCompareExchange(&logged, 1, 0) == 0) AutosportLog("Stereo race: loading panel FE pass skipped");
+        if (InterlockedCompareExchange(&logged, 1, 0) == 0) AutosportLog("Race: loading panel FE pass skipped");
         return;
     }
     const Sample current = sample.load();

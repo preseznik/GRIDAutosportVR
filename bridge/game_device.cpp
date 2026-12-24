@@ -427,6 +427,50 @@ bool patchSlot(DWORD vtableRva, unsigned slot, DWORD expectedRva, void* replacem
     VirtualProtect(entry, sizeof(void*), old, &old);
     return true;
 }
+// The game's replays: StateReplay (REPLAY on the race results) and StateInstantReplay (from the pause
+// menu, and the shots after a crash). While one is active the headset shows the race in stereo from
+// every camera (AutosportSampleVehicleCamera, automaticFlatScreen): the replay's own cameras otherwise
+// looked like the cycle of shots behind the results, so a replay started on the seated screen and
+// changed to stereo only after twenty seconds in a row on a driving camera (user report, 23 Dec).
+// StateInstantReplay with pause set (+0x124) only holds the picture under the crash menu.
+enum class Replay { None, Results, Instant, Crash };
+std::atomic<Replay> replay{Replay::None};
+std::atomic<ULONGLONG> crashReplayAt{0}; // when a crash replay was entered
+// The answer for the whole native frame (AutosportSampleVehicleCamera): the hooks run in mid-frame.
+std::atomic<Replay> replayShown{Replay::None};
+ULONGLONG replayLeft; // when an instant replay went back to the race, else 0
+StateEnterFn stockReplayEnter, stockInstantReplayEnter;
+StateLeaveFn stockReplayLeave, stockInstantReplayLeave;
+void __fastcall replayEnter(void* state, void*, unsigned argument) {
+    if (replay.exchange(Replay::Results) == Replay::None) AutosportLog("Replay entered: in stereo from every camera");
+    stockReplayEnter(state, argument);
+}
+void __fastcall instantReplayEnter(void* state, void*, unsigned argument) {
+    const BYTE* flags = static_cast<const BYTE*>(state) + 0x120; // terminal, -, silent, -, pause
+    const Replay kind = flags[4] ? Replay::None : flags[0] ? Replay::Crash : Replay::Instant;
+    if (kind == Replay::Crash) crashReplayAt.store(GetTickCount64());
+    replay.store(kind);
+    AutosportLog("Instant replay entered terminal=%u silent=%u pause=%u%s", flags[0], flags[2], flags[4],
+                 kind == Replay::None ? "" : ": in stereo from every camera");
+    stockInstantReplayEnter(state, argument);
+}
+void __fastcall replayLeave(void* state, void*) {
+    stockReplayLeave(state);
+    if (replay.exchange(Replay::None) != Replay::None) AutosportLog("Replay left");
+}
+void __fastcall instantReplayLeave(void* state, void*) {
+    stockInstantReplayLeave(state);
+    if (replay.exchange(Replay::None) != Replay::None) AutosportLog("Instant replay left");
+}
+void hookReplayStates() {
+    const GameBuild& build = *AutosportGameBuild();
+    // Leave first: an enter without its leave would never end.
+    const bool results = patchSlot(build.replayTable, 12, build.replayLeave, reinterpret_cast<void*>(&replayLeave), reinterpret_cast<void**>(&stockReplayLeave)) &&
+                         patchSlot(build.replayTable, 3, build.replayEnter, reinterpret_cast<void*>(&replayEnter), reinterpret_cast<void**>(&stockReplayEnter));
+    const bool instant = patchSlot(build.instantReplayTable, 12, build.instantReplayLeave, reinterpret_cast<void*>(&instantReplayLeave), reinterpret_cast<void**>(&stockInstantReplayLeave)) &&
+                         patchSlot(build.instantReplayTable, 3, build.instantReplayEnter, reinterpret_cast<void*>(&instantReplayEnter), reinterpret_cast<void**>(&stockInstantReplayEnter));
+    AutosportLog("Replay states watched results=%d instant=%d", results, instant);
+}
 void hookIntroVideoStates() {
     static bool attempted;
     if (attempted || !regularPlay || !headset) return;
@@ -438,6 +482,7 @@ void hookIntroVideoStates() {
     const bool champ = patchSlot(build.championshipTable, 3, build.championshipEnter, reinterpret_cast<void*>(&champEnter), reinterpret_cast<void**>(&stockChampEnter)) &&
                        patchSlot(build.championshipTable, 12, build.videoLeave, reinterpret_cast<void*>(&introVideoLeave), reinterpret_cast<void**>(&champLeave));
     AutosportLog("Intro video states watched discipline=%d champ=%d", discipline, champ);
+    hookReplayStates();
 }
 
 // Test only, never passed by the launcher: with -gasvrtestpad=1 controller 0 is a virtual
@@ -568,6 +613,7 @@ extern "C" HRESULT WINAPI AutosportCreateDevice(IDXGIAdapter* adapter, D3D_DRIVE
             AutosportConfigureCockpitLightProbe(*device, directory);
         }
     }
+    if (SUCCEEDED(hr) && device && *device && regularPlay) AutosportConfigureCubeProbe(*device, directory);
     AutosportLog("D3D11 creation hr=%08lx nativeAdapter=%d device=%p captureRaceSecond=%u practiceSession=%d desktop=%d hudParts=%d:%u hudDistance=%.2f hudSize=%d%% hudOffset=%d,%d cm screenDistance=%.2f diagnostics=%d performanceDisplay=%d classicColor=%d",
                  hr, adapterReady, SUCCEEDED(hr) && device ? (void*)*device : nullptr, captureTime, practiceSession, desktopPlay,
                  hudPartsForced, hudParts, AutosportHudDistance(), hudSizePercent.load(), hudRightCm.load(), hudUpCm.load(), screenDistance, diagnosticLogging, performanceDisplay, classicColor);
@@ -826,8 +872,26 @@ void AutosportSampleVehicleCamera() {
     // row on a driving camera is driving again (after an instant replay, say). A new race start
     // or StateLoading clears it.
     static ULONGLONG drivingSince;
+    // A replay's cameras say nothing about the race. The results follow their replay and the crash
+    // menu the crash shots. After an instant replay things are as before it: the crash menu, or the
+    // race, with a few seconds for its own camera to return.
+    // On its way from the crash shots to the crash menu the game passes through a crash replay for about
+    // 50 ms: that one stays on the seated screen instead of flashing up in stereo.
+    const Replay entered = replay.load();
+    const Replay shown = entered == Replay::Crash && GetTickCount64() - crashReplayAt.load() < 200 ? Replay::None : entered;
+    const Replay lastReplay = replayShown.exchange(shown);
+    if (shown != lastReplay) {
+        if (shown == Replay::None) {
+            if (lastReplay != Replay::Instant) raceOver = true;
+            replayLeft = raceOver ? 0 : GetTickCount64();
+        }
+        drivingSince = 0;
+    }
+    const bool settling = replayLeft && GetTickCount64() - replayLeft < 5000;
     const bool onDrivingCamera = vehicleViews && !intro && viewIndex >= 0 && drivingView;
-    if (onDrivingCamera || (vehicleViews && viewIndex == -1 && !intro && drivingView)) {
+    if (shown != Replay::None) {
+        // Not driving: neither starts nor ends the race.
+    } else if (onDrivingCamera || (vehicleViews && viewIndex == -1 && !intro && drivingView)) {
         const ULONGLONG now = GetTickCount64();
         if (!drivingSince) drivingSince = now;
         if (!driven && now - drivingSince >= 5000) driven = true;
@@ -837,7 +901,7 @@ void AutosportSampleVehicleCamera() {
         }
     } else {
         drivingSince = 0;
-        if (driven && vehicleViews && (intro || viewIndex >= 0) && !raceOver) {
+        if (driven && vehicleViews && (intro || viewIndex >= 0) && !raceOver && !settling) {
             raceOver = true;
             AutosportLog("Race scene: the race is over (view %d%s); results and menus on the seated screen", viewIndex, intro ? ", intro shot" : "");
         }
@@ -845,7 +909,7 @@ void AutosportSampleVehicleCamera() {
     if (intro != introShot) {
         introShot = intro;
         static unsigned changes;
-        if (++changes <= 200) AutosportLog("Race scene camera: %s", !intro ? "car camera in stereo"
+        if (++changes <= 200) AutosportLog("Race scene camera: %s", !intro ? "car camera in stereo" : shown != Replay::None ? "replay shot in stereo"
             : AutosportPreRaceIntro3D() ? "pre-race intro shot in stereo, 2D overlay hidden" : "intro shot on the seated screen");
     }
     // The pause menu is laid out for the whole flat frame: in stereo it is head-locked and runs
@@ -862,9 +926,14 @@ void AutosportSampleVehicleCamera() {
         if (++changes <= 200) AutosportLog("Race pause menu %s", paused ? "open: seated screen" : "closed");
     }
 }
-bool AutosportPreRaceIntro3D() { return intro3d && introShot && !carCameraSeen && !sceneVideo.load(); }
+bool AutosportPreRaceIntro3D() { return intro3d && introShot && !carCameraSeen && !sceneVideo.load() && !AutosportReplayShown(); }
 void AutosportSetPauseState(const void* state) { pauseState = static_cast<const BYTE*>(state); }
 bool AutosportPauseMenuShown() { return pauseMenu; }
+bool AutosportReplayShown() { return replayShown.load() != Replay::None && regularPlay && headset; }
+bool AutosportLoadingScreen() { return phase.load() == Phase::Loading; }
+// A race scene of a race with a HUD (not the frontend's 3D car scenes): its 2D menus and overlays draw
+// with the race's frontend camera (native_ovr updateUiCamera).
+bool AutosportRaceMenus() { return regularPlay && headset && phase.load() == Phase::Scene && vehicleViews && raceWithHud(); }
 const BYTE* AutosportGameImage() { return image; }
 bool AutosportHookGameImport(const char* dll, const char* function, void* replacement, void** original) {
     return hookImport(dll, function, replacement, original);
@@ -895,20 +964,22 @@ bool AutosportRaceScene() { return phase.load() == Phase::Scene; }
 // Back in the menus after a race, the frontend's 3D car scene requests a start view as well;
 // only a start with a race HUD is a race.
 bool AutosportCarCameraLive() {
-    return regularPlay && headset && phase.load() == Phase::Scene && vehicleViews && !introShot && !pauseMenu && drivingView && !raceOver && raceWithHud();
+    return regularPlay && headset && phase.load() == Phase::Scene && vehicleViews && !introShot && !pauseMenu && drivingView &&
+           (!raceOver || AutosportReplayShown()) && raceWithHud();
 }
 // Once the race is over the results, the standings and the paddock menu stay on the seated
 // screen until the next race start or StateLoading: the game shows them over a cycle of its own
 // shots of the car, and its replay cameras among them (views such as 13 and 19, not the player's
 // driving cameras) are not intro shots (+0x834 is set), so in 0.2.5 each of those flipped the
 // view to stereo and drew the menus head-locked and twice their size (user report, 26 Nov).
-// The flat screen toggle adds the rest of the race (AutosportFlatScreen).
+// The flat screen toggle adds the rest of the race (AutosportFlatScreen). A replay is stereo throughout.
 bool automaticFlatScreen() {
     const Phase current = phase.load();
     if (introVideo.load() || sceneVideo.load()) return true;
     if (current != Phase::Startup)
         return current == Phase::Loading ||
-               (current == Phase::Scene && ((introShot && !AutosportPreRaceIntro3D()) || pauseMenu || (raceOver && regularPlay && headset)));
+               (current == Phase::Scene && (pauseMenu || (!AutosportReplayShown() &&
+                   ((introShot && !AutosportPreRaceIntro3D()) || (raceOver && regularPlay && headset)))));
     if (regularPlay) return true;
     // A benchmark can resume directly into a live race without another loading event.
     const BYTE* state = image + AutosportGameBuild()->benchmarkState;
@@ -924,6 +995,9 @@ void __fastcall AutosportLoadingEntered(void* dispatcher, void*, const void* eve
     phase.store(Phase::Loading);
     if (introVideo.exchange(0)) AutosportLog("Intro video state forgotten at StateLoading");
     if (sceneVideo.exchange(nullptr)) AutosportLog("Video over the race scene forgotten at StateLoading");
+    if (replay.exchange(Replay::None) != Replay::None) AutosportLog("Replay forgotten at StateLoading");
+    replayShown.store(Replay::None);
+    replayLeft = 0;
     vehicleViews = nullptr;
     drivingViews.store(0);
     drivingView = true;

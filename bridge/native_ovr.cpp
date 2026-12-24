@@ -93,6 +93,10 @@ struct HudMatrices {
     bool ready;
 };
 thread_local HudMatrices hudMatrices{};
+// The eye whose HUD matrices the game set up last on this thread, and in which frame: its 2D passes
+// follow at once (updateUiCamera's stereo menus).
+thread_local int uiEye = -1;
+thread_local uint64_t uiEyeFrame = 0;
 
 Vec sub(Vec a, Vec b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 Rotation conjugate(Rotation q) { return {-q.x, -q.y, -q.z, q.w}; }
@@ -154,6 +158,8 @@ Matrix* __cdecl hudOrtho(Matrix* output, Matrix projection, float scaleX, float 
     Matrix* hud = stockOrtho(output, projection, scaleX, scaleY, distance, viewAdjustX);
     int eye = projectionEye;
     projectionEye = -1;
+    uiEye = eye;
+    uiEyeFrame = frame;
     hudMatrices.ready = false;
     if (frameOpen && descriptors && unsigned(eye) < 2 && (AutosportUseHeadset() || AutosportUiComparison()) &&
         !AutosportHudFollowsView() && !AutosportFlatScreen()) {
@@ -169,6 +175,69 @@ Matrix* __cdecl hudOrtho(Matrix* output, Matrix projection, float scaleX, float 
         }
     }
     return hud;
+}
+
+// The game's 2D menus, loading cards and overlays use an orthographic camera whose scale follows the
+// game window while their layouts keep fixed units: x 800/width and y 400/height in a race scene, half
+// that on the loading cards. So they shrank with a 4K window and ran past the seated screen's edges
+// with a 1080p one (user report, 23 Dec: Vehicle Tuning without its left edge and last rows, the
+// results' Replay button below the picture). These give each a fixed clip y per layout unit instead,
+// and a clip x of the same size on the screen (y divided by the screen's aspect).
+//
+// Race scenes (pause, paddock, tuning, results, replay controls): 4/15 lifted by 0.15 of the half
+// height, chosen on the pause screens so the tallest and widest fit (Difficulty with its XP panel,
+// Rules), at 3840x2160 and at 800x600, where the panels sit lower. Loading cards: 1/3, their scale with
+// the 800x600 window they were first checked at.
+struct MenuLayout { float y, lift; const char* name; };
+bool menuLayout(MenuLayout& layout) {
+    if (AutosportPauseMenuShown()) layout = {4.f / 15.f, .15f, "pause menu"};
+    else if (AutosportRaceMenus()) layout = {4.f / 15.f, .15f, "race scene"};
+    else if (AutosportLoadingScreen()) layout = {1.f / 3.f, 0.f, "loading"};
+    else return false;
+    return true;
+}
+
+// A replay's controls sit on a dark panel that goes on far below them, and the same pass also draws the
+// loading screen's lower panel with its grey bar. Both fill the lower half of the view in stereo, so the
+// picture ends just below the controls. In layout units below the middle (xr-sim, 24 Dec, 1280x720 to
+// 3840x2160): panel from 2.7, controls down to 3.3, loading panel from 4.2. In a window less wide than 16:9
+// every menu sits lower, by 0.48 with 800x600. The camera's scale is x 800 / width and y 400 / height.
+// 2D menus do not use their depth, so the near plane makes the cut: zero depth at that height. The
+// factor only keeps the rest of the layout well inside the far plane.
+void cutReplayMenu(Matrix& m, float scaleX, float scaleY) {
+    const float shape = scaleX / scaleY * .5f - 9.f / 16.f; // the window's height / width, over 16:9's
+    const float bottom = 3.53f + (shape > 0 ? 2.56f * shape : 0.f);
+    for (int r = 0; r < 4; ++r) m.m[r][2] = .01f * (m.m[r][1] / scaleY + bottom * m.m[r][3]);
+}
+
+// A replay in stereo keeps the game's 2D overlay (its controls), which the game draws at the same
+// place in each eye's image: stuck to the head, with the layout scale above. Puts it on the seated
+// screen's rectangle in front of the seat instead, seen by each eye from where it is. The game has moved
+// it to the eye's lens centre; that goes first, or the two eyes would see it at different places.
+constexpr float menuScreenAspect = 16.f / 9.f;
+bool seatedMenu(Matrix& m, const MenuLayout& layout, int eye) {
+    const EyeDesc& desc = descriptors[eye];
+    const float width = desc.fov.left + desc.fov.right, height = desc.fov.up + desc.fov.down;
+    if (!(m.m[0][0] > 0 && m.m[1][1] > 0 && m.m[3][3] > 0 && width > 0 && height > 0)) return false;
+    const float scaleX = m.m[0][0], scaleY = m.m[1][1];
+    const float toY = layout.y / scaleY, toX = layout.y / menuScreenAspect / scaleX;
+    const float distance = AutosportScreenDistance(), halfWidth = AutosportScreenWidth * .5f, halfHeight = halfWidth / menuScreenAspect;
+    const float offsetX = (desc.fov.left - desc.fov.right) / width, offsetY = (desc.fov.down - desc.fov.up) / height;
+    for (int r = 0; r < 4; ++r) { m.m[r][0] -= offsetX * m.m[r][3]; m.m[r][1] -= offsetY * m.m[r][3]; }
+    cutReplayMenu(m, scaleX, scaleY);
+    const Pose& pose = poses[eye];
+    const Rotation inverseEye = conjugate(pose.q);
+    for (int r = 0; r < 4; ++r) { // The camera keeps the transpose of the SDK's matrices: a row per input.
+        const float w = m.m[r][3];
+        const Vec point{halfWidth * toX * m.m[r][0], halfHeight * (toY * m.m[r][1] + layout.lift * w), -distance * w};
+        Vec local = rotate(inverseEye, {point.x - pose.position.x*w, point.y - pose.position.y*w, point.z - pose.position.z*w});
+        local = {local.x + desc.viewAdjust.x*w, local.y + desc.viewAdjust.y*w, local.z + desc.viewAdjust.z*w};
+        const float clipW = -local.z / distance;
+        m.m[r][0] = 2.f / width * local.x / distance + offsetX * clipW;
+        m.m[r][1] = 2.f / height * local.y / distance + offsetY * clipW;
+        m.m[r][3] = clipW;
+    }
+    return true;
 }
 
 void __fastcall updateUiCamera(void* camera, const void* drawCaller, const BYTE* renderer) {
@@ -221,18 +290,7 @@ void __fastcall updateUiCamera(void* camera, const void* drawCaller, const BYTE*
     // the screen stretches it back to its own proportions. Only in the stereo pass, where the
     // native draw restores this field after the batch (0x720BB9 / 0x720D34), so the change never
     // accumulates.
-    //
-    // The in-race pause menu draws with the race scene's FE camera, whose scale follows the game
-    // window (x 800/width, y 400/height) while the pause screens keep fixed layout units, and
-    // whose x:y ratio is the window's, not the screen's. 0.2.3 to 0.2.5 brought it back to the
-    // 800x600 window's scale (1, 2/3), then scaled clip x and y by 0.55 and lifted it by 0.3,
-    // chosen for the list of the main pause screen: wider pause screens (Options and its
-    // Controls screens, Rules, Difficulty, the confirmations) ran past both sides of the seated
-    // screen and its bottom, with their text stretched by the window's 4:3 aspect (user report,
-    // 26 Nov). Now every pause draw gets a fixed clip y per layout unit, chosen so the tallest
-    // and widest pause screens fit (Difficulty with its XP panel, Rules), and clip x the same
-    // size on the screen: y divided by the screen's aspect. Checked on xr-sim at 3840x2160 and
-    // 800x600 (Quest 3 eye size).
+    // Where the layout's own scale is known (menuLayout), it gets that instead.
     if (drawCaller != osdLayoutReturn && AutosportFlatScreen() && descriptors) {
         auto* bytes = static_cast<BYTE*>(camera);
         const bool stereo = *reinterpret_cast<const DWORD*>(renderer + 0x52e8) && renderer[0x52f1];
@@ -241,29 +299,47 @@ void __fastcall updateUiCamera(void* camera, const void* drawCaller, const BYTE*
         const float tangents = eye.fov.up + eye.fov.down > 0 ? (eye.fov.left + eye.fov.right) / (eye.fov.up + eye.fov.down) : 0.f;
         const float squeeze = tangents > 0 ? pixels / tangents : 0.f;
         const float fit = squeeze > .2f && squeeze < .999f ? squeeze : 1.f;
-        const bool pause = AutosportPauseMenuShown();
-        if (stereo && (pause || fit < 1.f)) {
+        MenuLayout known{0, 0, "window"};
+        const bool wanted = menuLayout(known);
+        if (stereo && (wanted || fit < 1.f)) {
             auto& m = *reinterpret_cast<Matrix*>(bytes + 0x110);
-            constexpr float pauseLayoutY = 4.f / 15.f; // the pause screens' clip y per layout unit
-            constexpr float pauseLift = .15f;         // clip y, for 4:3 windows (the panels sit lower)
-            const bool layout = pause && m.m[0][0] > 0 && m.m[1][1] > 0 && tangents > 0;
-            const float toX = layout ? pauseLayoutY / tangents / m.m[0][0] : fit;
-            const float toY = layout ? pauseLayoutY / m.m[1][1] : 1.f;
-            // Each caller once for menus and once for the pause menu.
-            static const void* logged[24]{};
+            const bool layout = wanted && m.m[0][0] > 0 && m.m[1][1] > 0 && tangents > 0;
+            const float toX = layout ? known.y / tangents / m.m[0][0] : fit;
+            const float toY = layout ? known.y / m.m[1][1] : 1.f;
+            // Each caller once for every kind of screen.
+            static struct { const void* caller; const char* kind; } logged[32];
             static unsigned count;
-            const void* key = static_cast<const BYTE*>(drawCaller) + (pause ? 1 : 0);
+            const char* kind = layout ? known.name : "window";
             bool seen = false;
-            for (unsigned i = 0; i < count; ++i) if (logged[i] == key) seen = true;
-            if (!seen && count < 24) {
-                logged[count++] = key;
-                AutosportLog("Seated-screen FE draw callerRVA=%X%s perspective=%u camera xy=(%.4g,%.4g) layout %.3f:1, eye %.3f:1, screen %.3f:1: clip x scaled by %.3g, y by %.3g%s",
-                             unsigned(static_cast<const BYTE*>(drawCaller)-gameImage-5), pause ? " (pause menu)" : "", unsigned(bytes[0xe0]),
-                             m.m[0][0], m.m[1][1], m.m[0][0] != 0 ? m.m[1][1] / m.m[0][0] : 0.f, pixels, tangents, toX, toY, layout ? " and lifted by 0.15" : "");
+            for (unsigned i = 0; i < count; ++i) if (logged[i].caller == drawCaller && logged[i].kind == kind) seen = true;
+            if (!seen && count < 32) {
+                logged[count++] = {drawCaller, kind};
+                AutosportLog("Seated-screen FE draw callerRVA=%X (%s) perspective=%u camera xy=(%.4g,%.4g) layout %.3f:1, eye %.3f:1, screen %.3f:1: clip x scaled by %.3g, y by %.3g and lifted by %.3g",
+                             unsigned(static_cast<const BYTE*>(drawCaller)-gameImage-5), kind, unsigned(bytes[0xe0]),
+                             m.m[0][0], m.m[1][1], m.m[0][0] != 0 ? m.m[1][1] / m.m[0][0] : 0.f, pixels, tangents, toX, toY, layout ? known.lift : 0.f);
             }
+            if (layout && AutosportReplayShown()) cutReplayMenu(m, m.m[0][0], m.m[1][1]);
             for (int r = 0; r < 4; ++r) {
                 m.m[r][0] *= toX;
-                m.m[r][1] = m.m[r][1] * toY + (layout ? pauseLift * m.m[r][3] : 0.f);
+                m.m[r][1] = m.m[r][1] * toY + (layout ? known.lift * m.m[r][3] : 0.f);
+            }
+        }
+    } else if (drawCaller != osdLayoutReturn && AutosportReplayShown() && descriptors && frameOpen && unsigned(uiEye) < 2 && uiEyeFrame == frame) {
+        auto* bytes = static_cast<BYTE*>(camera);
+        const bool stereo = *reinterpret_cast<const DWORD*>(renderer + 0x52e8) && renderer[0x52f1];
+        MenuLayout known{};
+        if (stereo && !bytes[0xe0] && menuLayout(known)) {
+            auto& m = *reinterpret_cast<Matrix*>(bytes + 0x110);
+            const float x = m.m[0][0], y = m.m[1][1];
+            const bool placed = seatedMenu(m, known, uiEye);
+            static struct { const void* caller; int eye; } logged[16];
+            static unsigned count;
+            bool seen = false;
+            for (unsigned i = 0; i < count; ++i) if (logged[i].caller == drawCaller && logged[i].eye == uiEye) seen = true;
+            if (!seen && count < 16) {
+                logged[count++] = {drawCaller, uiEye};
+                AutosportLog("Stereo replay FE draw callerRVA=%X eye=%d camera xy=(%.4g,%.4g): %s", unsigned(static_cast<const BYTE*>(drawCaller)-gameImage-5),
+                             uiEye, x, y, placed ? "placed in front of the seat" : "left as it is");
             }
         }
     }
@@ -533,9 +609,11 @@ void applyViews(const BridgeView (&views)[2], bool flat) {
         originPosition = center;
         recenter = false;
     }
-    // Flat screen toggle: the race as on a monitor. The head stays at the recentered seat, facing
-    // forward, with both eyes at its centre, so looking around does not move the picture.
-    const bool still = flat && AutosportFlatScreenToggled();
+    // The seated screen shows its scenes as a monitor does: the head stays at the recentered seat,
+    // facing forward, with both eyes at its centre, so looking around does not move the picture. Until
+    // 0.2.18 only the flat screen toggle did; behind the menus, the results and the intro shots the
+    // picture crept with every small head movement, and its edges shimmered (user report, 23 Dec).
+    const bool still = flat;
     for (int eye = 0; eye != 2; ++eye) {
         auto& v = views[eye];
         Rotation q{v.orientation[0], v.orientation[1], v.orientation[2], v.orientation[3]};

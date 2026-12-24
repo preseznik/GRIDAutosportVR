@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.19
+
+- **Menus fit the screen.** Menus around a race, such as the paddock, vehicle tuning, upgrades and results, could run past the edges of the VR screen at some game resolutions, hiding options such as Replay. They now fit at any resolution. Loading cards are also easier to read at high resolutions.
+- **Cleaner, steadier flat screen.** On the flat VR screen (loading, race menus, results and pre-race shots), thin lines and text shimmered even with anti-aliasing on. The picture is now scaled properly for your headset, and the scene behind the menus no longer moves with your head.
+- **Replays start in 3D.** Replays used to start on the flat screen and could take 20 seconds or more to switch to 3D. They now start in 3D and stay in 3D from every camera. After an instant replay, the race also continues in 3D right away.
+
 ## 0.2.18
 
 - **Game folders outside Steam.** You can now select a folder with the original Steam executable and start it directly on desktop or in VR. The game itself may still require Steam. Registered Steam installations launch through Steam as before.
