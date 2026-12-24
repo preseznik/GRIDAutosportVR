@@ -435,6 +435,7 @@ bool patchSlot(DWORD vtableRva, unsigned slot, DWORD expectedRva, void* replacem
 // StateInstantReplay with pause set (+0x124) only holds the picture under the crash menu.
 enum class Replay { None, Results, Instant, Crash };
 std::atomic<Replay> replay{Replay::None};
+std::atomic<ULONGLONG> crashReplayAt{0}; // when a crash replay was entered
 // The answer for the whole native frame (AutosportSampleVehicleCamera): the hooks run in mid-frame.
 std::atomic<Replay> replayShown{Replay::None};
 ULONGLONG replayLeft; // when an instant replay went back to the race, else 0
@@ -447,6 +448,7 @@ void __fastcall replayEnter(void* state, void*, unsigned argument) {
 void __fastcall instantReplayEnter(void* state, void*, unsigned argument) {
     const BYTE* flags = static_cast<const BYTE*>(state) + 0x120; // terminal, -, silent, -, pause
     const Replay kind = flags[4] ? Replay::None : flags[0] ? Replay::Crash : Replay::Instant;
+    if (kind == Replay::Crash) crashReplayAt.store(GetTickCount64());
     replay.store(kind);
     AutosportLog("Instant replay entered terminal=%u silent=%u pause=%u%s", flags[0], flags[2], flags[4],
                  kind == Replay::None ? "" : ": in stereo from every camera");
@@ -873,7 +875,11 @@ void AutosportSampleVehicleCamera() {
     // A replay's cameras say nothing about the race. The results follow their replay and the crash
     // menu the crash shots. After an instant replay things are as before it: the crash menu, or the
     // race, with a few seconds for its own camera to return.
-    const Replay shown = replay.load(), lastReplay = replayShown.exchange(shown);
+    // On its way from the crash shots to the crash menu the game passes through a crash replay for about
+    // 50 ms: that one stays on the seated screen instead of flashing up in stereo.
+    const Replay entered = replay.load();
+    const Replay shown = entered == Replay::Crash && GetTickCount64() - crashReplayAt.load() < 200 ? Replay::None : entered;
+    const Replay lastReplay = replayShown.exchange(shown);
     if (shown != lastReplay) {
         if (shown == Replay::None) {
             if (lastReplay != Replay::Instant) raceOver = true;

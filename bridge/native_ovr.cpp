@@ -197,29 +197,44 @@ bool menuLayout(MenuLayout& layout) {
     return true;
 }
 
+// A replay's controls sit on a dark panel that goes on far below them, and the same pass also draws the
+// loading screen's lower panel with its grey bar. Both fill the lower half of the view in stereo, so the
+// picture ends just below the controls. In layout units below the middle (xr-sim, 24 Dec, 1280x720 to
+// 3840x2160): panel from 2.7, controls down to 3.3, loading panel from 4.2. In a window less wide than 16:9
+// every menu sits lower, by 0.48 with 800x600. The camera's scale is x 800 / width and y 400 / height.
+// 2D menus do not use their depth, so the near plane makes the cut: zero depth at that height. The
+// factor only keeps the rest of the layout well inside the far plane.
+void cutReplayMenu(Matrix& m, float scaleX, float scaleY) {
+    const float shape = scaleX / scaleY * .5f - 9.f / 16.f; // the window's height / width, over 16:9's
+    const float bottom = 3.53f + (shape > 0 ? 2.56f * shape : 0.f);
+    for (int r = 0; r < 4; ++r) m.m[r][2] = .01f * (m.m[r][1] / scaleY + bottom * m.m[r][3]);
+}
+
 // A replay in stereo keeps the game's 2D overlay (its controls), which the game draws at the same
 // place in each eye's image: stuck to the head, with the layout scale above. Puts it on the seated
-// screen's rectangle in front of the seat instead, seen by each eye from where it is.
+// screen's rectangle in front of the seat instead, seen by each eye from where it is. The game has moved
+// it to the eye's lens centre; that goes first, or the two eyes would see it at different places.
 constexpr float menuScreenAspect = 16.f / 9.f;
 bool seatedMenu(Matrix& m, const MenuLayout& layout, int eye) {
     const EyeDesc& desc = descriptors[eye];
     const float width = desc.fov.left + desc.fov.right, height = desc.fov.up + desc.fov.down;
     if (!(m.m[0][0] > 0 && m.m[1][1] > 0 && m.m[3][3] > 0 && width > 0 && height > 0)) return false;
-    const float toY = layout.y / m.m[1][1], toX = layout.y / menuScreenAspect / m.m[0][0];
+    const float scaleX = m.m[0][0], scaleY = m.m[1][1];
+    const float toY = layout.y / scaleY, toX = layout.y / menuScreenAspect / scaleX;
     const float distance = AutosportScreenDistance(), halfWidth = AutosportScreenWidth * .5f, halfHeight = halfWidth / menuScreenAspect;
     const float offsetX = (desc.fov.left - desc.fov.right) / width, offsetY = (desc.fov.down - desc.fov.up) / height;
-    const float depth = m.m[3][2] / m.m[3][3];
+    for (int r = 0; r < 4; ++r) { m.m[r][0] -= offsetX * m.m[r][3]; m.m[r][1] -= offsetY * m.m[r][3]; }
+    cutReplayMenu(m, scaleX, scaleY);
     const Pose& pose = poses[eye];
     const Rotation inverseEye = conjugate(pose.q);
     for (int r = 0; r < 4; ++r) { // The camera keeps the transpose of the SDK's matrices: a row per input.
-        const float w = m.m[r][3], z = m.m[r][2];
+        const float w = m.m[r][3];
         const Vec point{halfWidth * toX * m.m[r][0], halfHeight * (toY * m.m[r][1] + layout.lift * w), -distance * w};
         Vec local = rotate(inverseEye, {point.x - pose.position.x*w, point.y - pose.position.y*w, point.z - pose.position.z*w});
         local = {local.x + desc.viewAdjust.x*w, local.y + desc.viewAdjust.y*w, local.z + desc.viewAdjust.z*w};
         const float clipW = -local.z / distance;
         m.m[r][0] = 2.f / width * local.x / distance + offsetX * clipW;
         m.m[r][1] = 2.f / height * local.y / distance + offsetY * clipW;
-        m.m[r][2] = z - depth*w + depth*clipW; // the same depth on the whole rectangle
         m.m[r][3] = clipW;
     }
     return true;
@@ -303,6 +318,7 @@ void __fastcall updateUiCamera(void* camera, const void* drawCaller, const BYTE*
                              unsigned(static_cast<const BYTE*>(drawCaller)-gameImage-5), kind, unsigned(bytes[0xe0]),
                              m.m[0][0], m.m[1][1], m.m[0][0] != 0 ? m.m[1][1] / m.m[0][0] : 0.f, pixels, tangents, toX, toY, layout ? known.lift : 0.f);
             }
+            if (layout && AutosportReplayShown()) cutReplayMenu(m, m.m[0][0], m.m[1][1]);
             for (int r = 0; r < 4; ++r) {
                 m.m[r][0] *= toX;
                 m.m[r][1] = m.m[r][1] * toY + (layout ? known.lift * m.m[r][3] : 0.f);

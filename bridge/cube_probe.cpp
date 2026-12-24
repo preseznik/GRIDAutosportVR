@@ -2,14 +2,11 @@
 // Every cube map the game can render to is remembered when it is created; each sampled frame appends
 // its six faces, point-sampled to at most 64x64, to cubes.bin in the session folder, so a face that
 // goes missing (user report, 23 Dec: car reflections turning on and off in a replay) shows up.
-// A desktop session (-gasvrmode=desktop) is sampled at each Present instead, with its picture, for
-// comparison with the game's own rendering.
 // Record: UINT32 magic 'CUBE', frame, cube, width, format, bytes per pixel, sampled size, replay; then
-// the faces' rows. Magic 'BACK': the desktop picture, width, height in place of cube, width.
+// the faces' rows.
 #include "bridge_api.h"
 #include <windows.h>
 #include <d3d11.h>
-#include <dxgi.h>
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -43,70 +40,6 @@ UINT pixelBytes(DXGI_FORMAT format) {
     if (format >= DXGI_FORMAT_B8G8R8A8_UNORM && format <= DXGI_FORMAT_B8G8R8X8_UNORM_SRGB) return 4;
     return 0;
 }
-using PresentFn = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT);
-PresentFn stockPresent;
-void recordPicture(ID3D11Device* device, ID3D11DeviceContext* context, IDXGISwapChain* chain, unsigned present) {
-    ID3D11Texture2D *back = nullptr, *staging = nullptr;
-    if (FAILED(chain->GetBuffer(0, IID_PPV_ARGS(&back)))) return;
-    D3D11_TEXTURE2D_DESC desc{};
-    back->GetDesc(&desc);
-    const UINT bytes = pixelBytes(desc.Format), width = (std::min)(desc.Width, 640u), height = width * desc.Height / desc.Width;
-    desc.MiscFlags = 0; desc.BindFlags = 0; desc.Usage = D3D11_USAGE_STAGING; desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-    if (bytes == 4 && desc.SampleDesc.Count == 1 && SUCCEEDED(stockCreate(device, &desc, nullptr, &staging))) {
-        context->CopyResource(staging, back);
-        D3D11_MAPPED_SUBRESOURCE data{};
-        FILE* file = _wfsopen(path, L"ab", _SH_DENYWR);
-        if (file && SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &data))) {
-            const UINT header[8] = {0x4B434142, present, width, height, UINT(desc.Format), bytes, 0, 0};
-            fwrite(header, sizeof(header), 1, file);
-            for (UINT y = 0; y < height; ++y)
-                for (UINT x = 0; x < width; ++x)
-                    fwrite(static_cast<const BYTE*>(data.pData) + size_t(y * desc.Height / height) * data.RowPitch + size_t(x * desc.Width / width) * 4, 4, 1, file);
-            context->Unmap(staging, 0);
-        }
-        if (file) fclose(file);
-        staging->Release();
-    }
-    back->Release();
-}
-HRESULT STDMETHODCALLTYPE present(IDXGISwapChain* chain, UINT sync, UINT flags) {
-    static unsigned presents;
-    ID3D11Device* device = nullptr;
-    if (!(flags & DXGI_PRESENT_TEST) && SUCCEEDED(chain->GetDevice(IID_PPV_ARGS(&device)))) {
-        ID3D11DeviceContext* context = nullptr;
-        device->GetImmediateContext(&context);
-        ++presents;
-        AutosportCubeProbeFrame(device, context);
-        if (presents % 20 == 0) recordPicture(device, context, chain, presents);
-        context->Release();
-        device->Release();
-    }
-    return stockPresent(chain, sync, flags);
-}
-void hookPresent(ID3D11Device* device) {
-    // Every swap chain shares one vtable: take it from a throwaway one.
-    HWND window = CreateWindowW(L"STATIC", L"", WS_POPUP, 0, 0, 16, 16, nullptr, nullptr, nullptr, nullptr);
-    IDXGIDevice* dxgi = nullptr; IDXGIAdapter* adapter = nullptr; IDXGIFactory* factory = nullptr; IDXGISwapChain* chain = nullptr;
-    DXGI_SWAP_CHAIN_DESC desc{};
-    desc.BufferDesc.Width = desc.BufferDesc.Height = 16; desc.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    desc.SampleDesc.Count = 1; desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT; desc.BufferCount = 1; desc.OutputWindow = window; desc.Windowed = TRUE;
-    if (window && SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&dxgi))) && SUCCEEDED(dxgi->GetAdapter(&adapter)) &&
-        SUCCEEDED(adapter->GetParent(IID_PPV_ARGS(&factory))) && SUCCEEDED(factory->CreateSwapChain(device, &desc, &chain))) {
-        void** slot = *reinterpret_cast<void***>(chain) + 8;
-        DWORD old{};
-        if (VirtualProtect(slot, sizeof(void*), PAGE_EXECUTE_READWRITE, &old)) {
-            stockPresent = reinterpret_cast<PresentFn>(*slot);
-            *slot = reinterpret_cast<void*>(&present);
-            VirtualProtect(slot, sizeof(void*), old, &old);
-        }
-    }
-    AutosportLog("Cube probe: desktop Present hook=%d", stockPresent != nullptr);
-    if (chain) chain->Release();
-    if (factory) factory->Release();
-    if (adapter) adapter->Release();
-    if (dxgi) dxgi->Release();
-    if (window) DestroyWindow(window);
-}
 } // namespace
 
 void AutosportConfigureCubeProbe(ID3D11Device* device, const wchar_t* sessionFolder) {
@@ -122,7 +55,6 @@ void AutosportConfigureCubeProbe(ID3D11Device* device, const wchar_t* sessionFol
     *slot = reinterpret_cast<void*>(&create);
     VirtualProtect(slot, sizeof(void*), old, &old);
     AutosportLog("Cube probe: every %u frames to cubes.bin", every);
-    if (!AutosportUseHeadset()) hookPresent(device);
 }
 
 void AutosportCubeProbeFrame(ID3D11Device* device, ID3D11DeviceContext* context) {

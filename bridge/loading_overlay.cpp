@@ -63,13 +63,14 @@ void __cdecl AutosportDrawFrontendOverlay(void* renderer, void* root, void* came
     // of those passes still draws the loading screen's lower panel, a dark band with its grey progress
     // bar, laid out for half the game's window per eye. With an 800x600 window it falls below the eye
     // image; with a 16:9 one it covers the bottom fifth of the view (3840x2160: eye rows 80-100% on
-    // xr-sim, 22 Nov), and skipping this pass removed only that. So it is skipped there, and in a
-    // replay from any camera; the HUD (0x1B7AEB) and the other passes still draw, and loading, intro
-    // shots and the pause menu keep it. Only then: Normal play's main menus are a scene too (they
-    // follow a StateLoading), and this pass draws them; 0.2.3 skipped it there and the menus vanished.
+    // xr-sim, 22 Nov), and skipping this pass removed only that. So it is skipped there; the HUD
+    // (0x1B7AEB) and the other passes still draw, and loading, intro shots and the pause menu keep it.
+    // So does a replay, whose controls it draws (cutReplayMenu removes the band there). Only then:
+    // Normal play's main menus are a scene too (they follow a StateLoading), and this pass draws them;
+    // 0.2.3 skipped it there and the menus vanished.
     // A video over the scene keeps every pass.
     if (_ReturnAddress() == frontendPass1 && !AutosportSceneVideo() && !AutosportIntroVideo() &&
-        (AutosportCarCameraLive() || (AutosportReplayShown() && !AutosportPauseMenuShown()))) {
+        AutosportCarCameraLive() && !AutosportReplayShown()) {
         static LONG logged;
         if (InterlockedCompareExchange(&logged, 1, 0) == 0) AutosportLog("Race: loading panel FE pass skipped");
         return;
