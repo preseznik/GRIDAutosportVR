@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.20
+
+- **A new launcher.** The launcher has a new window, with the same settings, careers and driving controls as before. Every page and section is in a list on the left. A column on the right shows what your next VR launch will use (picture size, headset, graphics preset and career) and how your last VR session ran. A flag at the bottom shows the launcher's state: green for ready, yellow when something needs your attention, red after a failed launch and chequered after a finished session.
+- **The old launcher is still there.** The previous window stays as the **Classic launcher**. Switch between them in Settings → Launcher preferences (Advanced view); your settings stay the same. If the new window cannot open on your PC, Classic opens instead and says why. Classic's **Modern interface** switch is now called **Red style**.
+- **Keyboard, screen readers and small screens.** Every part of the new launcher works from the keyboard, status changes are announced to screen readers, and its windows fit small and high-DPI screens. Not yet tried with a real screen reader.
+- **Larger download.** The installer grows from 41 to about 57 MB, because it now includes what the new window needs.
+
 ## 0.2.19
 
 - **Menus fit the screen.** Menus around a race, such as the paddock, vehicle tuning, upgrades and results, could run past the edges of the VR screen at some game resolutions, hiding options such as Replay. They now fit at any resolution. Loading cards are also easier to read at high resolutions.
