@@ -29,6 +29,7 @@ internal sealed record LauncherActions
     public bool InstallCockpitTextures { get; init; }
     public bool RemoveCockpitTextures { get; init; }
     public bool ChangeProfile { get; init; }
+    public bool SwitchLauncher { get; init; }      // To the other launcher window.
     public string SessionSummary { get; init; } = "";
     public string Status { get; init; } = "";      // One line with everything.
     public LauncherFlag Flag { get; init; }        // Or in three parts: a flag, its headline and the detail.
@@ -74,6 +75,7 @@ internal sealed record LauncherActions
             InstallCockpitTextures = textures && !launcher.CockpitTexturesInstalled,
             RemoveCockpitTextures = textures && launcher.CockpitTexturesInstalled,
             ChangeProfile = idle && !pending,
+            SwitchLauncher = textures,
             SessionSummary = Summary(choices, catalog),
             Status = status,
             Flag = flag, Headline = headline, Detail = detail,

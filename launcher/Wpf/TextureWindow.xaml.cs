@@ -7,13 +7,14 @@ using System.Windows.Input;
 internal sealed partial class TextureWindow : DialogWindow
 {
     private readonly TexturePackInstall install;
+    private readonly Announcer announcer;
     public TexturePackResult Result { get; private set; } = new(true);
 
     public TextureWindow(TexturePackInstall install)
     {
         InitializeComponent();
         Title = TexturePackInstall.Title;
-        this.install = install;
+        this.install = install; announcer = new(this);
         install.Changed += Display; Display();
         Cancel.Click += (_, _) => install.Cancel();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; install.Cancel(); } };
@@ -25,6 +26,7 @@ internal sealed partial class TextureWindow : DialogWindow
         Message.Text = install.Message;
         Progress.Value = install.Percent; Progress.IsIndeterminate = !install.Measured;
         Cancel.IsEnabled = install.CanCancel;
+        if (!install.Measured || !install.CanCancel || install.Percent % 25 == 0) announcer.Say(install.Message); // Not every percent.
     }
 
     protected override void OnClosing(CancelEventArgs e)

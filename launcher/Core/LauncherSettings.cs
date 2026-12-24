@@ -143,6 +143,7 @@ internal static class LauncherSettings
     public static string SettingsPath => Path.Combine(DataDirectory, "settings.json");
     public static string WindowPath => Path.Combine(DataDirectory, "launcher-window.json");
     public static bool HasSavedSettings => File.Exists(SettingsPath);
+    public static bool UsedBefore => HasSavedSettings || File.Exists(WindowPath);
 
     private static JsonObject ReadDocument(string fileName)
     {

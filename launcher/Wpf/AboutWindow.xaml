@@ -32,7 +32,7 @@
                                 <Button x:Name="ReturnToStable" Content="Return to stable…" Margin="0,0,10,8"/>
                                 <Button x:Name="CancelDownload" Content="Cancel download" Margin="0,0,10,8"/>
                             </WrapPanel>
-                            <TextBlock x:Name="UpdateStatus" Style="{StaticResource Lead}" MaxWidth="660" AutomationProperties.LiveSetting="Polite"/>
+                            <w:LiveText x:Name="UpdateStatus" Style="{StaticResource Lead}" MaxWidth="660"/>
                             <ProgressBar x:Name="DownloadProgress" Margin="0,12,0,0" AutomationProperties.Name="Download"/>
                         </StackPanel>
                     </Border>

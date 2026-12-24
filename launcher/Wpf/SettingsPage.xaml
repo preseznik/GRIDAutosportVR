@@ -55,8 +55,10 @@
             <StackPanel>
                 <w:SettingRow Label="Classic launcher">
                     <StackPanel>
-                        <CheckBox x:Name="ModernInterface" Style="{StaticResource Switch}" Content="Red-accented Modern interface" MinHeight="34" AutomationProperties.Name="Modern interface for the Classic launcher"/>
-                        <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,8" Text="The Classic launcher's look. Switch off for the plain Windows one."/>
+                        <Button x:Name="UseClassic" Content="Use the Classic launcher" HorizontalAlignment="Left"/>
+                        <w:HelpNote x:Name="UseClassicNote" Margin="0,8,0,8"/>
+                        <CheckBox x:Name="ModernInterface" Style="{StaticResource Switch}" Content="Red style" MinHeight="34" AutomationProperties.Name="Red style for the Classic launcher"/>
+                        <w:HelpNote x:Name="RedStyleNote" Margin="0,2,0,8"/>
                     </StackPanel>
                 </w:SettingRow>
                 <w:SettingRow Label="Defaults">

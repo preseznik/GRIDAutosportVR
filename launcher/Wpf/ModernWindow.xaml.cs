@@ -27,20 +27,22 @@ internal sealed partial class ModernWindow : Window
     private Choices current = new(); // As edited. The open page shows them; the others are filled when they open.
     private LauncherWindow preferences = new();
     private Action? attention;
-    private bool closed, narrow, advanced, capturing;
+    private readonly Announcer pageAnnouncer, statusAnnouncer;
+    private bool closed, narrow, advanced, capturing, switching;
 
     internal ModernWindow(string? folder, string? probe, string? renderer)
     {
         // Until the dispatcher runs there is no synchronization context, and in a self-test it is
         // Windows Forms': the launcher's awaits must come back to this window's thread.
         if (SynchronizationContext.Current is not DispatcherSynchronizationContext) SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher));
+        pageAnnouncer = new(this); statusAnnouncer = new(this);
         InitializeComponent();
         Icon = Artwork.Icon; Logo.Source = Artwork.Logo;
         Version.Text = $"{BuildInfo.Version} {BuildInfo.Channel}";
         Dialogs = new(this);
         preferences = LauncherSettings.LoadWindow();
         advanced = preferences.ShowsAdvanced;
-        preferences = preferences with { AdvancedView = advanced };
+        preferences = preferences with { AdvancedView = advanced, NoteSeen = preferences.NoteSeen || !LauncherSettings.UsedBefore }; // A new installation knows no other window.
         lastAdvanced = advancedPages[0];
         page = advanced ? lastAdvanced : quickStart;
         foreach (var each in AllPages) each.Attach(this);
@@ -72,12 +74,16 @@ internal sealed partial class ModernWindow : Window
         SaveSettings.Click += (_, _) => launcher.SaveChoices(true);
         OpenLogs.Click += (_, _) => launcher.OpenLogs();
         AttentionAction.Click += (_, _) => attention?.Invoke();
+        NewLauncherNote.Text = SettingHelp.NewLauncherNotes;
+        NewLauncherClassic.Click += (_, _) => launcher.SwitchLauncher(classic: true);
+        NewLauncherSeen.Click += (_, _) => { preferences = preferences with { NoteSeen = true }; SaveNow("The note could not be put away"); ShowState(); };
         nextLaunch.Refresh += async () => await launcher.CheckHeadsetAsync(false);
         HelpAbout.Click += (_, _) => ShowAbout();
         Minimize.Click += (_, _) => WindowState = WindowState.Minimized;
         Maximize.Click += (_, _) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
         CloseWindow.Click += (_, _) => Close();
-        PreviewKeyDown += (_, e) => { if (e.Key == Key.F1 && !capturing) { e.Handled = true; ShowAbout(); } };
+        PreviewKeyDown += (_, e) => e.Handled |= !capturing && Shortcut(e.Key, e.KeyboardDevice.Modifiers);
+        Focusing.KeepPlace(this, PageHost); Focusing.ShowSurroundings(PageHost, 28);
         PageScroll.ScrollChanged += (_, _) => ShowSectionInView();
         SizeChanged += (_, _) => Arrange();
         StateChanged += (_, _) => FitMaximized();
@@ -89,6 +95,19 @@ internal sealed partial class ModernWindow : Window
     {
         await launcher.RefreshCockpitTexturesAsync();
         if (!MainForm.SelfTesting) await launcher.StartAsync();
+    }
+
+    // F1 anywhere, and Ctrl+Tab to the next page as in Classic, with Shift to the one before.
+    internal bool Shortcut(Key key, ModifierKeys held)
+    {
+        if (key == Key.F1) { ShowAbout(); return true; }
+        if (key != Key.Tab || (held | ModifierKeys.Shift) != (ModifierKeys.Control | ModifierKeys.Shift)) return false;
+        if (advanced)
+        {
+            ShowPage(advancedPages[(Array.IndexOf(advancedPages, page) + (held.HasFlag(ModifierKeys.Shift) ? advancedPages.Length - 1 : 1)) % advancedPages.Length]);
+            pageAnnouncer.Say(page.Title);
+        }
+        return true;
     }
 
     private void ShowAbout() => Dialogs.About(launcher.GameFolder, !launcher.Busy);
@@ -123,9 +142,14 @@ internal sealed partial class ModernWindow : Window
         advanced = value;
         ShowPage(value ? lastAdvanced : quickStart);
         preferences = preferences with { AdvancedView = value };
-        try { LauncherSettings.SaveWindow(preferences); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Notice = "View preference could not be saved: " + error.Message; }
+        SaveNow("View preference could not be saved");
         return true;
+    }
+
+    private void SaveNow(string problem)
+    {
+        try { LauncherSettings.SaveWindow(preferences); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Notice = problem + ": " + error.Message; }
     }
 
     // ==== Rail and pages ====
@@ -152,16 +176,27 @@ internal sealed partial class ModernWindow : Window
             rail[each] = (button, sections);
             Pages.Children.Add(button); Pages.Children.Add(sections);
         }
+        Pages.PreviewKeyDown += (_, e) => e.Handled = WalkRail(e.OriginalSource, e.Key);
         LauncherView.Fill([("simple", "Simple"), ("advanced", "Advanced")]);
         LauncherView.ToolTip = SettingHelp.ViewTip;
 
         Button Jump(string title, Action go)
         {
-            var button = new Button { Content = title };
+            var button = new Button { Content = title, IsTabStop = false };
             button.SetResourceReference(StyleProperty, "PageSection");
             button.Click += (_, _) => { go(); MarkSection(title); };
             return button;
         }
+    }
+
+    // The arrow keys, Home and End go through the pages and the open one's sections; Enter or Space opens one.
+    private bool WalkRail(object from, Key key)
+    {
+        var stops = rail.Values.SelectMany(each => each.Sections.Children.Cast<UIElement>().Prepend(each.Page)).Where(stop => stop.IsVisible).ToArray();
+        var at = Array.IndexOf(stops, from);
+        if (at < 0 || key is not (Key.Up or Key.Down or Key.Home or Key.End)) return false;
+        stops[key switch { Key.Up => Math.Max(at - 1, 0), Key.Down => Math.Min(at + 1, stops.Length - 1), Key.Home => 0, _ => stops.Length - 1 }].Focus();
+        return true;
     }
 
     internal void ShowPage(LauncherPage next)
@@ -170,13 +205,14 @@ internal sealed partial class ModernWindow : Window
         LauncherView.Pick(advanced ? "advanced" : "simple");
         foreach (var (each, (button, sections)) in rail)
         {
-            button.IsChecked = each == page;
+            button.IsChecked = button.IsTabStop = each == page;
             button.Visibility = InView(each) ? Visibility.Visible : Visibility.Collapsed;
             sections.Visibility = each == page && !narrow ? Visibility.Visible : Visibility.Collapsed;
         }
         PageTitle.Text = page.Title;
         PageHost.Content = page;
         PageScroll.ScrollToTop();
+        rail[page].Page.BringIntoView();
         MarkSection(page.Top);
         page.Show(current);
         page.Refresh();
@@ -197,6 +233,7 @@ internal sealed partial class ModernWindow : Window
         PageScroll.UpdateLayout();
         PageScroll.ScrollToVerticalOffset(section.TranslatePoint(new Point(), PageMargin).Y);
         PageScroll.UpdateLayout(); // The page's end may stop it lower down: the rail marks this section all the same.
+        section.MoveFocus(new(FocusNavigationDirection.First)); // Tab goes on in it, and a screen reader says where that is.
     }
 
     // While scrolling: the section at the top of the view.
@@ -212,6 +249,7 @@ internal sealed partial class ModernWindow : Window
         foreach (var button in rail[page].Sections.Children.OfType<Button>())
         {
             var now = (string)button.Content == title;
+            if (now && button.Tag is null) button.BringIntoView(); // The rail follows where there is no room for all of it.
             button.Tag = now ? "now" : null;
             AutomationProperties.SetItemStatus(button, now ? "Current section" : "");
         }
@@ -232,6 +270,7 @@ internal sealed partial class ModernWindow : Window
         Below.Visibility = side ? Visibility.Collapsed : Visibility.Visible;
 
         RailColumn.Width = new GridLength(narrow ? 52 : 212);
+        Logo.Visibility = ActualHeight < 560 ? Visibility.Collapsed : Visibility.Visible; // The pages need the room.
         Logo.Width = narrow ? 40 : ActualHeight < 700 ? 76 : 112;
         Logo.Margin = narrow ? new(0, 8, 0, 8) : new(0, 14, 0, 10);
         LauncherView.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
@@ -277,7 +316,7 @@ internal sealed partial class ModernWindow : Window
     private void OpenAsSaved()
     {
         var work = SystemParameters.WorkArea;
-        MinWidth = Math.Min(560, work.Width); MinHeight = Math.Min(540, work.Height);
+        Limit(work.Size);
         var saved = preferences.Wpf ?? new(DefaultWidth, DefaultHeight);
         Width = Math.Clamp(saved.Width, MinWidth, work.Width); Height = Math.Clamp(saved.Height, MinHeight, work.Height);
         if (!saved.Maximized) return;
@@ -287,26 +326,37 @@ internal sealed partial class ModernWindow : Window
         WindowState = WindowState.Maximized;
     }
 
+    // The smallest size, less on a screen without room for that.
+    private void Limit(Size room) { MinWidth = Math.Min(560, room.Width); MinHeight = Math.Min(540, room.Height); }
+
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
+        Limit(Screens.Room(this)); Screens.Contain(this); // It may have opened on another screen than the main one.
         FitMaximized();
+    }
+
+    // Moved to a screen with another scaling, or this one's was changed.
+    protected override void OnDpiChanged(DpiScale before, DpiScale now)
+    {
+        base.OnDpiChanged(before, now);
+        Limit(Screens.Room(this)); FitMaximized();
     }
 
     protected override void OnClosing(CancelEventArgs e)
     {
         if (launcher.CheckingHeadset) { e.Cancel = true; Notice = "Waiting for the OpenXR check to finish before closing."; }
-        else SaveWindow();
+        else if (!switching && Sized(preferences) is var sized && !ReferenceEquals(sized, preferences))
+            try { LauncherSettings.SaveWindow(preferences = sized); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         base.OnClosing(e);
     }
 
-    // Only this window's part of the file: Classic keeps its own size and sections in it.
-    private void SaveWindow()
+    // With this window's size: Classic keeps its own in the file. As they are while it was never shown.
+    private LauncherWindow Sized(LauncherWindow preferences)
     {
         var size = WindowState == WindowState.Normal ? new Size(ActualWidth, ActualHeight) : RestoreBounds.Size;
-        if (size.IsEmpty || size.Width < 1) return; // Never shown.
-        preferences = preferences with { Wpf = new((int)Math.Round(size.Width), (int)Math.Round(size.Height), WindowState == WindowState.Maximized) };
-        try { LauncherSettings.SaveWindow(preferences); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        return size.IsEmpty || size.Width < 1 ? preferences
+            : preferences with { Wpf = new((int)Math.Round(size.Width), (int)Math.Round(size.Height), WindowState == WindowState.Maximized) };
     }
 
     protected override void OnClosed(EventArgs e)

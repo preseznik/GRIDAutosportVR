@@ -18,9 +18,9 @@ internal class Dialogs(Window owner)
     }
 
     // A window that is closed already, or not shown yet, cannot be an owner.
-    protected void Own(Window window)
+    protected void Own(DialogWindow window)
     {
-        if (new WindowInteropHelper(owner).Handle != 0) window.Owner = owner;
+        if (new WindowInteropHelper(owner).Handle != 0) { window.Owner = owner; window.Fit(Screens.Room(owner)); }
         else window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
     }
 
@@ -29,6 +29,12 @@ internal class Dialogs(Window owner)
     public virtual bool Confirm(string question, string title) => Show(new MessageWindow(title, question, "Yes", "No"));
     public virtual void Tell(string message, string title) => Show(new MessageWindow(title, message, null, "OK", LauncherFlag.Red));
     public virtual bool ShowAdvanced() => Show(new MessageWindow(SettingHelp.AdvancedTitle, SettingHelp.AdvancedQuestion, "Switch", "Cancel", LauncherFlag.Green));
+
+    public virtual UnsavedAnswer Unsaved()
+    {
+        var window = new MessageWindow(SettingHelp.UnsavedTitle, SettingHelp.UnsavedQuestion, "Save", "Cancel", other: "Discard");
+        return Show(window) ? UnsavedAnswer.Save : window.Other ? UnsavedAnswer.Discard : UnsavedAnswer.Cancel;
+    }
 
     public virtual string? GameFolder(string? current)
     {

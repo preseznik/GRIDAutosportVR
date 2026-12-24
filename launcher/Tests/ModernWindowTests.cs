@@ -55,6 +55,9 @@ internal static partial class ModernWindowTests
             Views();
             States(game);
             WindowFile();
+            Switching(game);
+            WithoutMouse(game);
+            SmallScreen(output, game);
             Launch(output, game);
             Dialogs(output);
             Pictures(app, output, game);
@@ -83,6 +86,8 @@ internal static partial class ModernWindowTests
         public override string? GameFolder(string? current) { Question = "Game folder"; return null; }
         public override string? TexturePack(string asset) => null;
         public override bool Confirm(string question, string title) { ++Asked; Question = question; return Yes; }
+        public UnsavedAnswer OnUnsaved = UnsavedAnswer.Cancel;
+        public override UnsavedAnswer Unsaved() { ++Asked; return OnUnsaved; }
         public override bool ShowAdvanced() { ++Asked; Question = "Advanced"; return Yes; }
         public override bool DrivingControls() { Question = "Driving controls"; return Yes; }
         public override void LiveInput(IReadOnlyList<DrivingBinding> bindings) => Question = "Live input";
@@ -192,7 +197,9 @@ internal static partial class ModernWindowTests
         note.Note = SettingHelp.DifficultyNotes;
         Check(Words().EndsWith("Less"), "showing the same note again leaves it open");
         note.Note = "Only one.";
-        Check(Words() == "Only one.");
+        Check(Words() == "Only one." && !note.Inlines.OfType<System.Windows.Documents.Hyperlink>().Any(), "no link where there is no more: Tab would stop at it");
+        note.Note = SettingHelp.DifficultyNotes;
+        Check(Words() == closed);
 
         // The stepper keeps its limits, however the number comes in.
         var stepper = new Stepper { Minimum = 1, Maximum = 11, Value = 7 };
@@ -289,6 +296,157 @@ internal static partial class ModernWindowTests
         File.Delete(LauncherSettings.WindowPath);
     }
 
+    // The note for players of the earlier launcher, and the way to Classic. What a switch does is tested
+    // with LauncherController.
+    private static void Switching(string game)
+    {
+        // A new installation gets no note, now or later.
+        Forget(); File.Delete(LauncherSettings.WindowPath);
+        var window = new ModernWindow(null, null, null) { ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = -30000 };
+        window.Show(); Settle();
+        Check(!Find<Border>(window, "NewLauncher").IsVisible);
+        window.Close();
+        Check(LauncherSettings.LoadWindow() is { NoteSeen: true, Classic: false });
+
+        LauncherSettings.Save(Race); LauncherSettings.SaveWindow(new LauncherWindow(1000, 700, AdvancedView: true));
+        var settings = File.ReadAllBytes(LauncherSettings.SettingsPath);
+        window = Open(game);
+        try
+        {
+            window.Launcher.UseCatalog(Catalog); Settle();
+            Check(Find<Border>(window, "NewLauncher").IsVisible && Find<TextBlock>(window, "NewLauncherNote").Text.Contains("Classic launcher: Settings → Launcher preferences"));
+            // One panel at a time: what needs the player first goes before the note.
+            window.ShowState(window.Launcher.Actions() with { Recover = true });
+            Check(!Find<Border>(window, "NewLauncher").IsVisible && Find<Border>(window, "Attention").IsVisible);
+            window.ShowState(window.Launcher.Actions());
+            Press(Find<Button>(window, "NewLauncherSeen"));
+            Check(!Find<Border>(window, "NewLauncher").IsVisible && LauncherSettings.LoadWindow() is { NoteSeen: true, Classic: false });
+
+            List<string[]> started = [];
+            window.Launcher.StartProcess = start => { started.Add([.. start.ArgumentList]); return Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c exit 0") { UseShellExecute = false, CreateNoWindow = true }); };
+            Press(Find<CheckBox>(window, "LauncherDifficulty"));
+            Go(window, "Settings");
+            Press(Find<Button>(window, "UseClassic"));
+            Check(Asked(window).Asked == 1 && window.IsVisible && started.Count == 0 && !LauncherSettings.LoadWindow().Classic, "Cancel stays");
+            Asked(window).OnUnsaved = UnsavedAnswer.Discard;
+            Press(Find<Button>(window, "UseClassic"));
+            Check(!window.IsVisible && started.Single().SequenceEqual(["--game-dir", game]));
+            Check(LauncherSettings.LoadWindow() == new LauncherWindow(1000, 700, AdvancedView: true, Wpf: new(1180, 780), Classic: true, NoteSeen: true), LauncherSettings.LoadWindow().ToString());
+            Check(File.ReadAllBytes(LauncherSettings.SettingsPath).SequenceEqual(settings), "switching leaves the settings as they were saved");
+        }
+        finally { window.Close(); Forget(); File.Delete(LauncherSettings.WindowPath); }
+    }
+
+    // The keyboard and what a screen reader is told.
+    private static void WithoutMouse(string game)
+    {
+        List<string> said = []; Action<string> hear = said.Add;
+        LauncherSettings.Save(Race with { LauncherDifficulty = true });
+        LauncherSettings.SaveWindow(new LauncherWindow(1000, 700, AdvancedView: true));
+        Announcer.Announced += hear;
+        var window = Open(game, height: 900);
+        string Focused() => FocusManager.GetFocusedElement(window) switch
+        {
+            ListBoxItem item => ItemsControl.ItemsControlFromItemContainer(item).Name, FrameworkElement { Name: "PART_Slider" or "PART_Value", TemplatedParent: FrameworkElement editor } => editor.Name,
+            FrameworkElement { Name.Length: > 0 } named => named.Name, ContentControl other => other.Content as string ?? "?", System.Windows.Documents.Hyperlink => "More", _ => "?",
+        };
+        try
+        {
+            window.Launcher.UseCatalog(Catalog); Ready(window); Settle();
+            Check(said.Last() == "Ready. Connect your headset, then choose Launch VR.", string.Join(" | ", said));
+
+            // Tab: as the window is read, once through each group of choices, and at the open page only in the rail.
+            window.MoveFocus(new(FocusNavigationDirection.First));
+            List<string> stops = [Focused()];
+            while (stops.Count < 90 && ((dynamic)FocusManager.GetFocusedElement(window)).MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)) && Focused() != stops[0]) stops.Add(Focused());
+            var order = string.Join(" ", stops);
+            Check(order.StartsWith("PageSession LauncherView HelpAbout NewLauncherSeen NewLauncherClassic LaunchMode More SessionCar SessionTrack Laps Opponents OpponentCars VrCockpit Difficulty LauncherDifficulty More Transmission AiDifficulty Damage Flashbacks Abs "), order);
+            Check(order.EndsWith(" RefreshHeadset OpenLogs LaunchDesktop LaunchVr"), order);
+
+            // What had the focus went away: Tab goes on after it, not at the top of the window.
+            Find<Button>(window, "NewLauncherSeen").Focus();
+            Press(Find<Button>(window, "NewLauncherSeen")); Settle();
+            Check(Keyboard.FocusedElement == window, Keyboard.FocusedElement?.ToString());
+            Check(Down(window, Key.Tab) && Focused() == "LaunchMode", Focused());
+
+            // The rail: arrow keys, Home and End.
+            var session = Rail(window, "PageSession"); session.Focus();
+            foreach (var (key, now) in new[] { (Key.Up, "PageSession"), (Key.Down, "Session"), (Key.Down, "Difficulty"), (Key.End, "PageProfile"), (Key.Up, "PageSettings"), (Key.Home, "PageSession") })
+            {
+                Check(Down((UIElement)FocusManager.GetFocusedElement(window), key) && Focused() == now, $"{key}: {Focused()}");
+                Check(Find<TextBlock>(window, "PageTitle").Text == "Session", "moving opens nothing");
+            }
+            Check(KeyboardNavigation.GetAcceptsReturn(session));
+            Press(Descendants(window).OfType<Button>().Single(button => button.Content is "Difficulty" && button.Style == (Style)window.FindResource("PageSection")));
+            Check(FocusManager.GetFocusedElement(window) is ToggleButton { Content: "Difficulty" }, "a section takes the focus: " + Focused());
+
+            // Ctrl+Tab through the pages, and round.
+            said.Clear();
+            foreach (var (held, title) in new[] { (ModifierKeys.Control, "Graphics"), (ModifierKeys.Control, "Controls"), (ModifierKeys.Control | ModifierKeys.Shift, "Graphics"), (ModifierKeys.Control | ModifierKeys.Shift, "Session"), (ModifierKeys.Control | ModifierKeys.Shift, "Profile"), (ModifierKeys.Control, "Session") })
+            {
+                Check(window.Shortcut(Key.Tab, held) && Find<TextBlock>(window, "PageTitle").Text == title, title);
+                Settle();
+                Check(said.LastOrDefault() == title && Pages(window).Single(page => page.IsTabStop).Name == "Page" + title, $"{title}: {said.LastOrDefault()}");
+            }
+            Check(!window.Shortcut(Key.Tab, ModifierKeys.None) && !window.Shortcut(Key.Tab, ModifierKeys.Shift) && !window.Shortcut(Key.Tab, ModifierKeys.Alt) && !window.Shortcut(Key.A, ModifierKeys.Control));
+            Check(window.Shortcut(Key.F1, ModifierKeys.None) && Asked(window).Question == "About");
+            window.SelectView(false);
+            Check(window.Shortcut(Key.Tab, ModifierKeys.Control) && Find<TextBlock>(window, "PageTitle").Text == "Quick start", "the Simple view has one page");
+            window.SelectView(true);
+
+            // Announced: what changed, once, and what the player has to do first.
+            said.Clear();
+            window.Notice = "One."; window.Notice = "Two."; Settle(); window.Notice = "Two."; Settle();
+            Check(said.Count == 1 && said[0].EndsWith("Two."), string.Join(" | ", said));
+            window.ShowState(window.Launcher.Actions() with { Recover = true }); Settle();
+            Check(said.Last().StartsWith("GRID Autosport files still need restoring. The last VR session was interrupted."), said.Last());
+
+            // Names: a check box by its row and its own words.
+            string Name(string control) => UIElementAutomationPeer.CreatePeerForElement(Find<CheckBox>(window, control)).GetName();
+            Check((Name("Abs"), Name("TractionControl"), Name("VrCockpit"), Name("LauncherDifficulty")) == ("Assists: ABS", "Traction control", "Camera: Start in the cockpit view", "Launcher difficulty"), Name("Abs") + ", " + Name("VrCockpit"));
+            Go(window, "Settings"); Check((Name("DiagnosticLogging"), Name("PerformanceDisplay")) == ("Diagnostic logging", "Performance display: FPS + GPU usage (VR)"), Name("DiagnosticLogging") + ", " + Name("PerformanceDisplay"));
+        }
+        finally { Announcer.Announced -= hear; window.Close(); Forget(); File.Delete(LauncherSettings.WindowPath); }
+
+        static RadioButton[] Pages(ModernWindow window) => [.. Find<StackPanel>(window, "Pages").Children.OfType<RadioButton>()];
+    }
+
+    // Opened on a screen with less room than the main one: 1920 × 1080 at 200%.
+    private static void SmallScreen(string output, string game)
+    {
+        LauncherSettings.Save(Race); LauncherSettings.SaveWindow(new LauncherWindow(AdvancedView: true, NoteSeen: true));
+        var scale = VisualTreeHelper.GetDpi(new Border()).DpiScaleX;
+        Screens.Pretended = (new Rect(-30000, -30000, LittleRoom.Width * scale, LittleRoom.Height * scale), scale);
+        var window = new ModernWindow(game, null, null) { ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = -30000 };
+        window.Dialogs = new Answers(window);
+        try
+        {
+            Check(window.Width >= 1000, "as saved, before it knows its screen");
+            window.Show(); window.Launcher.UseCatalog(Catalog); Ready(window); Settle();
+            Check((window.ActualWidth, window.ActualHeight, window.MinHeight) == (LittleRoom.Width, LittleRoom.Height, LittleRoom.Height), $"{window.ActualWidth} x {window.ActualHeight}");
+            Check(Math.Abs(window.Left * scale + 30000) < 2 && Math.Abs(window.Top * scale + 30000) < 2, $"in the middle of it: {window.Left}, {window.Top}");
+            foreach (var page in AdvancedPages(window))
+            {
+                Go(window, page.Title); Ready(window); Settle();
+                Check(Overflowing(window) is var cut && cut.Length == 0, page.Title + ": " + string.Join(", ", cut));
+                var place = Rail(window, "Page" + page.Title).TranslatePoint(new Point(), Find<StackPanel>(window, "RailFoot")).Y;
+                Check(place < -40 && place > -LittleRoom.Height, $"the rail shows the open page: {page.Title}, {place}");
+                Picture(window, output, "screen-" + page.Title.ToLowerInvariant(), Palette.Dark);
+            }
+            window.Width = 560; Settle();
+            Check(Overflowing(window) is var narrow && narrow.Length == 0, string.Join(", ", narrow));
+            Picture(window, output, "screen-560", Palette.Dark);
+            // What it opens fits there too.
+            var dialog = new DrivingControlsWindow { ShowActivated = false };
+            new Owning(window).Take(dialog);
+            Check((dialog.MaxHeight, dialog.MinHeight) == (LittleRoom.Height, LittleRoom.Height));
+            dialog.Close();
+        }
+        finally { Screens.Pretended = null; window.Close(); Forget(); File.Delete(LauncherSettings.WindowPath); }
+    }
+    private static readonly Size LittleRoom = new(960, 492); // Without the taskbar.
+    private sealed class Owning(Window owner) : Dialogs(owner) { public void Take(DialogWindow window) => Own(window); }
+
     // Launch VR to VR running and back, then one that fails: short cmd.exe processes stand in for the supervisor.
     private static void Launch(string output, string game)
     {
@@ -337,7 +495,7 @@ internal static partial class ModernWindowTests
 
     private static void Pictures(System.Windows.Application app, string output, string game)
     {
-        LauncherSettings.Save(Race);
+        LauncherSettings.Save(Race); LauncherSettings.SaveWindow(new LauncherWindow(AdvancedView: true, NoteSeen: true));
         File.WriteAllText(VrPerformance.StorePath, JsonSerializer.Serialize(new VrPerformance(new DateTime(2026, 12, 20, 19, 0, 0, DateTimeKind.Utc), 90, 300, 88, 81, .09, BalancedQuality, "off", 100, 2457, 2611, 80, 80)));
         foreach (var width in new[] { 1180, 900, 600 })
         {
@@ -346,6 +504,7 @@ internal static partial class ModernWindowTests
             Pick(window, "SessionCar", "sls");
             Ready(window);
             foreach (var palette in Enum.GetValues<Palette>()) Picture(window, output, "session-" + width, palette);
+            DarkContrast(app); Picture(window, output, "session-" + width, null);
             var unscrolled = Find<ScrollViewer>(window, "PageScroll");
             Check(unscrolled.ScrollableWidth == 0 && Overflowing(window) is var cut && cut.Length == 0, $"at {width}: {string.Join(", ", Overflowing(window))}");
             unscrolled.ScrollToBottom(); Settle();
@@ -379,27 +538,44 @@ internal static partial class ModernWindowTests
         window.ShowState(Actions(window) with { Flag = LauncherFlag.Green, Headline = "Ready", Detail = "Connect your headset, then choose Launch VR." });
     private static LauncherActions Actions(ModernWindow window) => window.Launcher.Actions() with { LaunchVr = true, LaunchDesktop = true, CheckHeadset = true };
 
-    // Texts, buttons and editors that do not fit: past the window's edge, or cut off by their own place.
+    // Texts, buttons and editors that do not fit: past the window's edge (at its end only where nothing scrolls), or cut off by their own place.
     private static string[] Overflowing(Window window) =>
         [.. Descendants(window).OfType<FrameworkElement>().Where(element => element.IsVisible && element is TextBlock or ButtonBase or Selector or NumberEditor)
-            .Where(element => element.TransformToAncestor(window).TransformBounds(new Rect(element.RenderSize)) is var box && (box.Left < -1 || box.Right > window.ActualWidth + 1) ||
+            .Where(element => element.TransformToAncestor(window).TransformBounds(new Rect(element.RenderSize)) is var box && (box.Left < -1 || box.Right > window.ActualWidth + 1 || box.Bottom > window.ActualHeight + 1 && !Scrolls(element)) ||
                               element is not TextBlock { TextTrimming: not TextTrimming.None } && LayoutInformation.GetLayoutClip(element) is not null)
             .Select(element => element is TextBlock text ? text.Text : element.GetType().Name + " " + element.Name)];
 
-    private static void Picture(FrameworkElement element, string output, string name, Palette palette)
+    private static bool Scrolls(DependencyObject? element) =>
+        element is not null && (element is ScrollViewer { VerticalScrollBarVisibility: ScrollBarVisibility.Auto or ScrollBarVisibility.Visible } || Scrolls(VisualTreeHelper.GetParent(element)));
+
+    // One of Windows' dark contrast themes (Night sky), which this PC need not use: the system's colours replaced.
+    private static void DarkContrast(System.Windows.Application app)
     {
-        Themes.Show(System.Windows.Application.Current, palette);
+        Themes.Show(app, Palette.HighContrast);
+        Dictionary<object, string> night = new(ReferenceEqualityComparer.Instance)
+        {
+            [SystemColors.WindowBrush] = "#000000", [SystemColors.WindowTextBrush] = "#FFFFFF", [SystemColors.HighlightBrush] = "#D6B4FD", [SystemColors.HighlightTextBrush] = "#2B2B2B",
+            [SystemColors.HotTrackBrush] = "#8080FF", [SystemColors.GrayTextBrush] = "#A6A6A6",
+        };
+        foreach (var key in app.Resources.Keys.Cast<object>().ToArray())
+            if (app.Resources[key] is Brush brush && night.TryGetValue(brush, out var colour)) app.Resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colour));
+    }
+
+    // Without a palette: as it is.
+    private static void Picture(FrameworkElement element, string output, string name, Palette? palette)
+    {
+        if (palette is { } shown) Themes.Show(System.Windows.Application.Current, shown);
         Settle();
         Save([element], element.RenderSize, VisualTreeHelper.GetDpi(element).DpiScaleX, output, name, palette);
     }
 
     // At the screen's own scaling, which the layout is rounded to: at another one, thin strokes disappear.
-    private static void Save(Visual[] visuals, Size size, double scale, string output, string name, Palette palette)
+    private static void Save(Visual[] visuals, Size size, double scale, string output, string name, Palette? palette)
     {
         var picture = new RenderTargetBitmap((int)Math.Ceiling(size.Width * scale), (int)Math.Ceiling(size.Height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         foreach (var visual in visuals) picture.Render(visual);
         var encoder = new PngBitmapEncoder { Frames = { BitmapFrame.Create(picture) } };
-        using var file = File.Create(Path.Combine(output, $"modern-{name}-{palette.ToString().ToLowerInvariant()}.png"));
+        using var file = File.Create(Path.Combine(output, $"modern-{name}-{palette?.ToString().ToLowerInvariant() ?? "darkcontrast"}.png"));
         encoder.Save(file);
     }
 

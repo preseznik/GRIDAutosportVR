@@ -24,6 +24,7 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
         hudUp = new("HudHeight", HudPlacement.MinUp, HudPlacement.MaxUp, 0, suffix: " cm"),
         hudRight = new("HudSideways", -HudPlacement.MaxRight, HudPlacement.MaxRight, 0, suffix: " cm");
     private readonly AppearanceSwitch modernInterface = new();
+    private readonly Button useNew = Button("Use the new launcher", "UseNewLauncher");
     private readonly RenderScaleSlider renderScale = new() { Name = "VrRenderScale", AccessibleName = "VR render scale" };
     // Graphics -> VR rendering -> Field of view and Crop (GRID2VR's, the bridge's -gasvrfov).
     private readonly RenderScaleSlider vrFieldOfView = new(FieldOfView.Minimum, 100, FieldOfView.SuggestedMinimum, $"{FieldOfView.SuggestedMinimum}% suggested minimum")
@@ -128,7 +129,8 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
     internal IReadOnlyList<SectionHeader> SectionHeaders => sectionHeaders;
     internal LauncherWindow WindowPreferences => window;
 
-    public MainForm(string? folder, string? probe, string? renderer)
+    // problem: why this window opened instead of the new one.
+    public MainForm(string? folder, string? probe, string? renderer, string? problem = null)
     {
         launcher = new(this, folder, probe, renderer);
         Text = Branding.Title + " — " + BuildInfo.Channel; Font = new Font("Segoe UI", 10);
@@ -335,8 +337,10 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
         UpdateLayerBypassSummary();
         settings = settingColumns.Second;
         Section(settings, "Launcher preferences");
-        Field(settings, "Modern interface", modernInterface);
-        settings.Controls.Add(TextLabel("Preview the red-accented Modern interface, or switch off for Classic. Both follow Windows light/dark and high-contrast settings. Save settings or launch to keep your choice."));
+        settings.Controls.Add(useNew);
+        settings.Controls.Add(TextLabel(SettingHelp.UseNewNotes));
+        Field(settings, "Red style", modernInterface);
+        settings.Controls.Add(TextLabel(SettingHelp.RedStyleNotes));
         settings.Controls.Add(defaults);
         settings.Controls.Add(TextLabel(SettingHelp.RestoreDefaultsNotes));
 
@@ -488,10 +492,12 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
             LauncherAppearance.Apply(this);
             ChoiceEdited();
         };
+        useNew.Click += (_, _) => launcher.SwitchLauncher(classic: false);
         InitializeViews();
         FormClosed += (_, _) => launchProgress?.Dispose();
         ConfigureTooltips(help);
         launcher.Open();
+        if (problem is not null) notice.Text = notice.Text.Length == 0 ? problem : problem + Environment.NewLine + notice.Text;
         Shown += async (_, _) => await launcher.RefreshCockpitTexturesAsync();
         Disposed += (_, _) => launcher.Stop();
         Shown += async (_, _) => { if (!SelfTesting) await launcher.StartAsync(); };
@@ -659,14 +665,16 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
             notice.Text = "Waiting for the OpenXR check to finish before closing.";
             return;
         }
-        if (windowLoaded)
-        {
-            var maximized = WindowState == FormWindowState.Maximized;
-            var size = maximized || WindowState == FormWindowState.Minimized ? RestoreBounds.Size - (Size - ClientSize) : ClientSize;
-            window = window.Resized(size, DeviceDpi) with { Maximized = maximized };
-            try { LauncherSettings.SaveWindow(window); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
-        }
+        if (windowLoaded) try { SaveWindow(); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         base.OnFormClosing(e);
+    }
+
+    private void SaveWindow()
+    {
+        var maximized = WindowState == FormWindowState.Maximized;
+        var size = maximized || WindowState == FormWindowState.Minimized ? RestoreBounds.Size - (Size - ClientSize) : ClientSize;
+        window = window.Resized(size, DeviceDpi) with { Maximized = maximized };
+        LauncherSettings.SaveWindow(window);
     }
 
     internal void ApplyCollapsedSections(string? collapsedTitles)
@@ -681,6 +689,7 @@ internal sealed partial class MainForm : LauncherForm, ILauncherView
         gamePath.Text = launcher.GameFolder ?? "";
         desktop.Enabled = can.LaunchDesktop;
         profiles.SetIdle(can.ChangeProfile);
+        useNew.Enabled = can.SwitchLauncher;
         desktop.AccessibleDescription = can.DesktopDescription;
         vr.Enabled = can.LaunchVr;
         vr.AccessibleDescription = can.VrDescription;

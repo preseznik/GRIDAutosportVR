@@ -26,9 +26,19 @@ internal class DialogWindow : Window
         Dialogs = new(this);
         SetResourceReference(StyleProperty, "Dialog");
         WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false; Icon = Artwork.Icon;
-        MaxWidth = SystemParameters.WorkArea.Width; MaxHeight = SystemParameters.WorkArea.Height;
+        Fit(SystemParameters.WorkArea.Size);
+        Focusing.KeepPlace(this);
         AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((_, e) => { if (e.OriginalSource is Button { IsCancel: true }) Close(); }));
     }
+
+    // At most as large as its screen has room for, whatever its smallest size is elsewhere.
+    internal void Fit(Size room)
+    {
+        MaxWidth = room.Width; MaxHeight = room.Height;
+        MinWidth = Math.Min(MinWidth, room.Width); MinHeight = Math.Min(MinHeight, room.Height);
+    }
+
+    protected override void OnDpiChanged(DpiScale before, DpiScale now) { base.OnDpiChanged(before, now); Fit(Screens.Room(this)); }
 
     protected void Accept() { Accepted = true; Close(); }
 

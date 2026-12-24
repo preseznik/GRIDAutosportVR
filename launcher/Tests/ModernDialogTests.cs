@@ -94,10 +94,17 @@ internal static partial class ModernWindowTests
         foreach (var control in Descendants(window).OfType<Control>().Where(control => control.IsVisible && control is Selector or Stepper or CheckBox or TextBox or Button or Slider or ProgressBar or RadioButton))
             Check(UIElementAutomationPeer.CreatePeerForElement(control).GetName().Length > 0, $"{name}: {control.GetType().Name} {control.Name} has no name");
         Check(window is { Title.Length: > 0, Heading.Length: > 0, ShowInTaskbar: false });
-        if (window.ResizeMode == ResizeMode.NoResize) return;
-        window.Width = window.MinWidth; window.Height = window.MinHeight; Settle();
-        Picture(window, output, $"dialog-{name}-small", Palette.Dark);
-        Fits(window, name + " at its smallest");
+        if (window.ResizeMode != ResizeMode.NoResize)
+        {
+            window.Width = window.MinWidth; window.Height = window.MinHeight; Settle();
+            Picture(window, output, $"dialog-{name}-small", Palette.Dark);
+            Fits(window, name + " at its smallest");
+            window.Width = LittleRoom.Width; window.Height = LittleRoom.Height;
+        }
+        // The rest of the test goes on with a window that has little room.
+        window.Fit(LittleRoom); Settle();
+        Picture(window, output, $"dialog-{name}-screen", Palette.Dark);
+        Fits(window, name + " on a small screen"); Check(window.ActualHeight <= LittleRoom.Height && window.ActualWidth <= LittleRoom.Width);
     }
 
     private static void Fits(DialogWindow window, string name) => Check(Overflowing(window) is var cut && cut.Length == 0, $"{name}: {string.Join(", ", cut)}");
@@ -119,7 +126,14 @@ internal static partial class ModernWindowTests
             player.Next.Enqueue(window => Press(Find<Button>(window, "Yes"))); Check(player.Confirm("?", "Question"));
             player.Next.Enqueue(window => { Check(Find<Button>(window, "Yes").Content is "Switch" && Find<Button>(window, "No").Content is "Cancel"); Pictures(window, output, "advanced"); Press(Find<Button>(window, "Yes")); });
             Check(player.ShowAdvanced());
-            player.Next.Enqueue(window => { Check(!Find<Button>(window, "Yes").IsVisible && Find<Button>(window, "No").Content is "OK"); Pictures(window, output, "message"); });
+            player.Next.Enqueue(window => { Check(Find<Button>(window, "Instead").Content is "Discard" && FocusManager.GetFocusedElement(window) == Find<Button>(window, "Yes")); Pictures(window, output, "unsaved"); });
+            Check(player.Unsaved() == UnsavedAnswer.Cancel, "closing it changes nothing");
+            foreach (var (button, answer) in new[] { ("Yes", UnsavedAnswer.Save), ("Instead", UnsavedAnswer.Discard), ("No", UnsavedAnswer.Cancel) })
+            {
+                player.Next.Enqueue(window => Press(Find<Button>(window, button)));
+                Check(player.Unsaved() == answer);
+            }
+            player.Next.Enqueue(window => { Check(!Find<Button>(window, "Yes").IsVisible && !Find<Button>(window, "Instead").IsVisible && Find<Button>(window, "No").Content is "OK"); Pictures(window, output, "message"); });
             player.Tell("driving-controls.json could not be written: access to the path is denied.", "Driving controls");
             player.Next.Enqueue(window =>
             {
@@ -150,13 +164,16 @@ internal static partial class ModernWindowTests
         }
 
         // The wizard: Essentials, then a question before each batch. Closing it keeps the finished ones.
+        List<string> said = []; Action<string> hear = said.Add; Announcer.Announced += hear;
         var window = Place(new BindingWindow(null, keyboard: false));
         Check(window.Heading == "Steer Left" && Text(window, "Batch") == "Essentials — batch 1 of 6" && Text(window, "StepCount") == "1 of 11" && Find<RateBar>(window, "StepsDone") is { Cells: 11, Share: 0 });
         Pass(window); Check(Text(window, "Status") == "Ready — move an axis or press a button.", Text(window, "Status"));
         Pictures(window, output, "binding");
-        devices.Now[TestDevices.Wheel.Id].Values[0] = -.9f; Pass(window, 400);
+        devices.Now[TestDevices.Wheel.Id].Values[0] = -.9f; Pass(window, 400); Settle();
         Check(Text(window, "Status").Contains("release / return to rest"), Text(window, "Status"));
-        devices.Now[TestDevices.Wheel.Id].Values[0] = 0; Pass(window, 400);
+        devices.Now[TestDevices.Wheel.Id].Values[0] = 0; Pass(window, 400); Settle();
+        Check(said.Count(words => words.StartsWith("Steer Left. ")) == 1 && said.Any(words => words.EndsWith("release / return to rest.")) && said.Last(words => words.StartsWith("Steer ")).StartsWith("Steer Right. "), string.Join(" | ", said));
+        Announcer.Announced -= hear;
         Check(window.Heading == "Steer Right" && Text(window, "StepCount") == "2 of 11" && window.Binder.Bindings.Count == 0, "a batch counts once it is finished: " + window.Heading);
         for (var i = 0; i < 10; ++i) Press(Find<Button>(window, "SkipStep"));
         Check(window.Heading == "H-pattern shifter?" && Find<Button>(window, "BindBatch") is { IsVisible: true, Content: "Bind H-pattern shifter" } && !Find<Button>(window, "SkipStep").IsVisible && !Find<FrameworkElement>(window, "Capture").IsVisible);
@@ -385,6 +402,9 @@ internal static partial class ModernWindowTests
         // While it runs: closing asks it to stop, and it closes once it has.
         IProgress<TexturePackProgress>? progress = null;
         window = Place(new TextureWindow(new(async (reports, token) => { progress = reports; await Task.Delay(-1, token); })));
+        List<string> said = []; Action<string> hear = said.Add; Announcer.Announced += hear;
+        for (var percent = 39; percent < 53; ++percent) { progress!.Report(new($"Downloading cockpit textures… {percent}% of 998 MB", percent)); Settle(); }
+        Announcer.Announced -= hear; Check(said.SequenceEqual(["Downloading cockpit textures… 50% of 998 MB"]), "not every percent is said: " + string.Join(" | ", said));
         progress!.Report(new("Downloading cockpit textures… 412 of 998 MB", 41)); Settle();
         Check(Text(window, "Message").StartsWith("Downloading") && Find<ProgressBar>(window, "Progress") is { Value: 41, IsIndeterminate: false } && Find<Button>(window, "Cancel").IsEnabled);
         Pictures(window, output, "textures");

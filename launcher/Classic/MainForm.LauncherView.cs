@@ -40,4 +40,24 @@ internal sealed partial class MainForm
         dialog.ShowDialog(this);
         return dialog.Result;
     }
+
+    // Self-tests answer it themselves.
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<UnsavedAnswer>? AnswerUnsaved { get; set; }
+
+    UnsavedAnswer ILauncherView.AskAboutUnsaved()
+    {
+        if (AnswerUnsaved is not null) return AnswerUnsaved();
+        TaskDialogButton save = new("Save"), discard = new("Discard");
+        var asked = SettingHelp.UnsavedQuestion.Split('\n');
+        var chosen = TaskDialog.ShowDialog(this, new TaskDialogPage
+        {
+            Caption = Branding.Title, Heading = asked[0], Text = asked[1], Buttons = { save, discard, TaskDialogButton.Cancel }, DefaultButton = save, AllowCancel = true,
+        });
+        return chosen == save ? UnsavedAnswer.Save : chosen == discard ? UnsavedAnswer.Discard : UnsavedAnswer.Cancel;
+    }
+
+    // The player knows both windows now.
+    void ILauncherView.RememberLauncher(bool classic) { window = window with { Classic = classic, NoteSeen = true }; SaveWindow(); }
+    void ILauncherView.CloseForOther() { windowLoaded = false; Close(); } // Saved already, and the other launcher reads the file now.
 }

@@ -19,7 +19,7 @@
         <w:SettingRow Label="Career">
             <StackPanel x:Name="Starts" Margin="0,2,0,8"/>
         </w:SettingRow>
-        <TextBlock x:Name="Problem" TextWrapping="Wrap" Foreground="{DynamicResource Accent}" Margin="0,2,0,8" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>
+        <w:LiveText x:Name="Problem" TextWrapping="Wrap" Foreground="{DynamicResource Accent}" Margin="0,2,0,8" Visibility="Collapsed"/>
         <TextBlock x:Name="Notes" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
     </StackPanel>
 </w:DialogWindow>

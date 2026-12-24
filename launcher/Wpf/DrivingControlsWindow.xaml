@@ -4,12 +4,12 @@
          xmlns:w="clr-namespace:GRIDAutosportVR.Wpf"
          Title="GRID Autosport VR — Driving controls" Heading="Driving controls" Width="1000" Height="760" MinWidth="660" MinHeight="600">
     <w:DialogWindow.Footer>
-        <DockPanel>
+        <DockPanel KeyboardNavigation.TabNavigation="Local">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                 <Button x:Name="Save" Style="{StaticResource Primary}" Content="Save" MinWidth="92" Margin="0,0,10,0" ToolTip="Keep these driving controls for the next VR launch."/>
                 <Button Content="Cancel" MinWidth="92" IsCancel="True"/>
             </StackPanel>
-            <StackPanel Orientation="Horizontal">
+            <StackPanel Orientation="Horizontal" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
                 <TextBlock Text="Profiles" VerticalAlignment="Center" Margin="0,0,14,0"/>
                 <Button x:Name="SaveProfile" Content="Save…" Margin="0,0,10,0" ToolTip="Save these bindings to a file." AutomationProperties.Name="Save profile"/>
                 <Button x:Name="LoadProfile" Content="Load…" ToolTip="Show the bindings of a saved file. Save keeps them." AutomationProperties.Name="Load profile"/>

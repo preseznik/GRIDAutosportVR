@@ -8,7 +8,7 @@
         <Button x:Name="Cancel" Content="Cancel" MinWidth="92" HorizontalAlignment="Right"/>
     </w:DialogWindow.Footer>
     <StackPanel>
-        <TextBlock x:Name="Message" TextWrapping="Wrap" MinHeight="42" AutomationProperties.LiveSetting="Polite"/>
+        <TextBlock x:Name="Message" TextWrapping="Wrap" MinHeight="42"/>
         <ProgressBar x:Name="Progress" AutomationProperties.Name="Download and installation" Margin="0,10,0,4"/>
     </StackPanel>
 </w:DialogWindow>

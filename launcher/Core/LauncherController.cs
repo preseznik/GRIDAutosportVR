@@ -89,6 +89,7 @@ internal sealed partial class LauncherController
             view.Notice = "Could not read the launcher settings; defaults are shown. " + error.Message;
         }
         view.ShowChoices(Saved);
+        if (view.Notice == Unsaved && view.Choices == Saved) view.Notice = ""; // Classic's editors were filled one by one.
         hudFileSeen = HudPlacementFile.Written();
     }
 
@@ -115,6 +116,26 @@ internal sealed partial class LauncherController
     {
         view.ShowChoices(new());
         view.Notice = "Launcher defaults restored. Save settings or launch to keep them.";
+    }
+
+    // The other launcher window, now and at every later start. It is started while this one still has the
+    // focus, so Windows brings it to the front, and only then does this one close.
+    public void SwitchLauncher(bool classic)
+    {
+        if (!Actions().SwitchLauncher) return;
+        if (view.Choices != Saved && view.AskAboutUnsaved() is var answer && (answer == UnsavedAnswer.Cancel || answer == UnsavedAnswer.Save && !SaveChoices(false))) return;
+        var other = classic ? "Classic launcher" : "new launcher";
+        var before = LauncherSettings.LoadWindow().Classic;
+        try { view.RememberLauncher(classic); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { view.Notice = $"The {other} was not opened, because the choice could not be saved: {error.Message}"; return; }
+        try { (StartProcess(Installation.LauncherStartInfo(GameFolder)) ?? throw new IOException("it did not start.")).Dispose(); }
+        catch (Exception error)
+        {
+            view.Notice = $"The {other} could not be opened: {error.Message}";
+            try { view.RememberLauncher(before); } catch (Exception again) when (again is IOException or UnauthorizedAccessException) { }
+            return;
+        }
+        view.CloseForOther();
     }
 
     // After any edit in the window.

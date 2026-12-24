@@ -5,7 +5,7 @@ namespace GRIDAutosportVR;
 
 internal static class Program
 {
-    private const string Usage = "Usage: GRIDAutosportVR.exe [--modern] [--game-dir FOLDER] | --inspect [--game-dir FOLDER] | --play-vr --game-dir FOLDER [--xr-layer-bypass B64] [--remember-xr-layers B64] | --restore-play --game-dir FOLDER | --self-test [OUTPUT]" +
+    private const string Usage = "Usage: GRIDAutosportVR.exe [--modern | --classic] [--game-dir FOLDER] | --inspect [--game-dir FOLDER] | --play-vr --game-dir FOLDER [--xr-layer-bypass B64] [--remember-xr-layers B64] | --restore-play --game-dir FOLDER | --self-test [OUTPUT]" +
         " | --discover OUTPUT | --end-session --game-dir FOLDER | --write-session --game-dir FOLDER [--settings FILE] OUTPUT | --write-input-maps --game-dir FOLDER --controls FILE OUTPUT | --write-car-list OUTPUT | (--check-install | --check-uninstall) --game FOLDER --error-log FILE";
 
     [STAThread]
@@ -55,8 +55,10 @@ internal static class Program
         var play = args.Length > 0 && args[0] == "--play-vr";
         var playDesktop = args.Length > 0 && args[0] == "--play-desktop";
         var restore = args.Length > 0 && args[0] == "--restore-play";
-        var modern = args.Length > 0 && args[0] == "--modern"; // The new launcher window, for this start.
-        var options = inspect || play || playDesktop || restore || modern ? args[1..] : args;
+        // One of the two launcher windows for this start only, whichever the player uses.
+        var modern = args.Length > 0 && args[0] == "--modern";
+        var classic = args.Length > 0 && args[0] == "--classic";
+        var options = inspect || play || playDesktop || restore || modern || classic ? args[1..] : args;
         // Launch VR after the OpenXR layer prompt: the layers the player chose to disable (VrApiLayers.cs).
         IReadOnlyList<VrLayerBypass> approved = [], remember = [];
         try
@@ -91,8 +93,17 @@ internal static class Program
             if (inspect) return Inspect(folder, probe, renderer);
             ApplicationConfiguration.Initialize();
             Application.SetColorMode(SystemColorMode.System);
-            if (modern) return Wpf.ModernLauncher.Run(folder, probe, renderer);
-            using var window = new MainForm(folder, probe, renderer);
+            var problem = classic ? Environment.GetEnvironmentVariable(ProblemVariable) : null;
+            Environment.SetEnvironmentVariable(ProblemVariable, null); // Not for what this launcher starts.
+            if (modern || !classic && !LauncherSettings.LoadWindow().Classic)
+            {
+                UnhandledExceptionEventHandler dying = (_, e) => { if (!Wpf.ModernLauncher.Opened && e.ExceptionObject is Exception error) StartClassic(error, folder); };
+                AppDomain.CurrentDomain.UnhandledException += dying;
+                try { return Wpf.ModernLauncher.Run(folder, probe, renderer); }
+                catch (Exception error) when (!Wpf.ModernLauncher.Opened) { problem = NewWindowProblem(error); }
+                AppDomain.CurrentDomain.UnhandledException -= dying;
+            }
+            using var window = new MainForm(folder, probe, renderer, problem);
             Application.Run(window);
             return 0;
         }
@@ -108,6 +119,40 @@ internal static class Program
             return 1;
         }
     }
+
+    // Why the new launcher window could not open, for the Classic one that opens instead. The next start
+    // tries the new one again.
+    private static string NewWindowProblem(Exception error)
+    {
+        SynchronizationContext.SetSynchronizationContext(null); // The new window's, which nothing serves now.
+        var log = Path.Combine(Installation.LogDirectory, "new-launcher-error.log");
+        var where = " Details: " + log;
+        try
+        {
+            Directory.CreateDirectory(Installation.LogDirectory);
+            File.WriteAllText(log, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} GRID Autosport VR {BuildInfo.Version} {BuildInfo.Channel} ({BuildInfo.Revision}), {Environment.OSVersion}{Environment.NewLine}{error}{Environment.NewLine}");
+        }
+        catch (Exception failed) when (failed is IOException or UnauthorizedAccessException) { where = ""; }
+        var reason = error.GetBaseException().Message.ReplaceLineEndings("\n").Split('\n')[0].Trim();
+        return $"The new launcher window could not open, so this is the Classic launcher. {reason}{where}";
+    }
+
+    // An error in a window's own message handling ends the process, and no catch sees it. This process
+    // then starts Classic, with the reason, before it goes.
+    private const string ProblemVariable = "GASVR_NEW_LAUNCHER_PROBLEM";
+    private static void StartClassic(Exception error, string? folder)
+    {
+        try
+        {
+            var start = Installation.LauncherStartInfo(folder);
+            start.ArgumentList.Insert(0, "--classic");
+            start.Environment[ProblemVariable] = NewWindowProblem(error);
+            using (var started = Process.Start(start)) if (started is not null) AllowSetForegroundWindow(started.Id);
+            Process.GetCurrentProcess().Kill(); // At once: Windows' error report would keep the half open window.
+        }
+        catch (Exception failed) when (failed is IOException or System.ComponentModel.Win32Exception) { }
+    }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int process);
 
     // Installer helpers (installer/GRIDAutosportVR.iss): suggest a game folder, then
     // refuse to install or uninstall while the game runs or a VR session's files are staged.

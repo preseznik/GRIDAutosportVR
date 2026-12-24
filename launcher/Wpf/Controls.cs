@@ -12,7 +12,8 @@ using System.Windows.Input;
 // One entry of a list, with the value it stands for in Choices. Note: a card's line of explanation.
 internal sealed record Choice(string Id, string Label, string Note = "") { public override string ToString() => Label; }
 
-// A setting's name beside its editor. The editor is announced by the same name.
+// A setting's name beside its editor. The editor is announced by the same name, a check box with words of
+// its own by both, and a button by its own words.
 internal sealed class SettingRow : ContentControl
 {
     public static readonly DependencyProperty LabelProperty = DependencyProperty.Register(nameof(Label), typeof(string), typeof(SettingRow), new("", (row, _) => ((SettingRow)row).NameEditor()));
@@ -20,16 +21,18 @@ internal sealed class SettingRow : ContentControl
 
     public SettingRow() { Focusable = false; }
 
-    protected override void OnInitialized(EventArgs e) { base.OnInitialized(e); NameEditor(); } // A panel gets its parts after it becomes the content.
+    protected override void OnInitialized(EventArgs e) { base.OnInitialized(e); NameEditor(); }
     protected override void OnContentChanged(object old, object value) { base.OnContentChanged(old, value); NameEditor(); }
 
     private void NameEditor()
     {
+        if (!IsInitialized) return; // The content gets its parts and words after it becomes the content.
         // In a row with several parts the first one is the editor.
         var editor = Content as FrameworkElement;
         if (editor is Panel panel) editor = panel.Children.OfType<Control>().FirstOrDefault();
         if (editor is KeyButton { Purpose.Length: 0 } key) key.Purpose = Label;
-        else if (editor is Control && AutomationProperties.GetName(editor).Length == 0) AutomationProperties.SetName(editor, Label);
+        else if (editor is Control and not Button && AutomationProperties.GetName(editor).Length == 0)
+            AutomationProperties.SetName(editor, editor is CheckBox { Content: string own } && own is not ("" or "On") ? $"{Label}: {own}" : Label);
     }
 }
 
@@ -50,14 +53,15 @@ internal sealed class HelpNote : TextBlock
 {
     private readonly Run words = new();
     private readonly Run toggle = new();
+    private readonly Hyperlink link;
     private string note = "", lead = "";
     private bool open;
 
     public HelpNote()
     {
-        var link = new Hyperlink(toggle);
+        link = new(toggle);
         link.Click += (_, _) => { open = !open; Show(); };
-        Inlines.Add(words); Inlines.Add(link);
+        Inlines.Add(words);
     }
 
     public string Note { get => note; set { if (note == value) return; note = value; open = false; Show(); } }
@@ -68,8 +72,10 @@ internal sealed class HelpNote : TextBlock
     {
         var (first, rest) = lead.Length > 0 ? (lead, note) : SettingHelp.Split(note);
         words.Text = (open ? note : first) + (rest.Length > 0 ? " " : "");
-        toggle.Text = rest.Length == 0 ? "" : open ? "Less" : "More";
-        AutomationProperties.SetName(toggle.Parent, open ? "Show less" : "Show more");
+        if (rest.Length == 0) Inlines.Remove(link); // Tab stops at an empty one too.
+        else if (link.Parent is null) Inlines.Add(link);
+        toggle.Text = open ? "Less" : "More";
+        AutomationProperties.SetName(link, open ? "Show less" : "Show more");
     }
 }
 

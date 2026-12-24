@@ -18,12 +18,14 @@ internal sealed partial class SettingsPage : LauncherPage
         EyeMarkers.Click += async (_, _) => await Host.Launcher.CheckHeadsetAsync(stereo: true);
         HeadsetLogs.Click += (_, _) => Host.Launcher.OpenLogs(Installation.LogDirectory);
         ManageLayers.Click += (_, _) => { Host.Dialogs.LayerBypasses(); Refresh(); };
+        UseClassic.Click += (_, _) => Host.Launcher.SwitchLauncher(classic: true);
         LauncherDefaults.Click += (_, _) => Host.Launcher.RestoreDefaults();
 
         foreach (var (note, text) in new[]
         {
             (GameFolderNote, SettingHelp.GameFolderNotes), (SkipIntroNote, SettingHelp.SkipIntroNotes), (DiagnosticsNote, SettingHelp.DiagnosticsNotes), (LogHistoryNote, SettingHelp.LogHistoryNotes),
             (HeadsetNote, SettingHelp.HeadsetCheckNotes), (CompatibilityNote, SettingHelp.VrCompatibilityNotes), (DefaultsNote, SettingHelp.RestoreDefaultsNotes),
+            (UseClassicNote, SettingHelp.UseClassicNotes), (RedStyleNote, SettingHelp.RedStyleNotes),
         }) note.Note = text;
         NoProbe.Text = SettingHelp.NoProbeNotes;
     }
@@ -40,6 +42,7 @@ internal sealed partial class SettingsPage : LauncherPage
         base.ShowState(can, choices);
         GameFolder.Text = Host.Launcher.GameFolder ?? "";
         BrowseGame.IsEnabled = LauncherDefaults.IsEnabled = can.Idle;
+        UseClassic.IsEnabled = can.SwitchLauncher;
         CheckRuntime.IsEnabled = EyeMarkers.IsEnabled = can.CheckHeadset;
         NoProbe.Visibility = Shown(Host.Launcher.ProbePath is null);
     }

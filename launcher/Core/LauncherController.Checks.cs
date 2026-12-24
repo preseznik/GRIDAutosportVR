@@ -171,7 +171,11 @@ internal sealed partial class LauncherController
             using var http = Updates.CreateClient();
             var release = await new Updates(http).Check(prefs.Experimental, CancellationToken.None);
             if (release is not null && !view.IsClosed && !Supervising)
-                view.Notice = $"Update available: {release.Tag}. Open Help / About (? or F1) to download and install it.";
+            {
+                // After what the launcher said when it opened, such as why this is the Classic window.
+                var update = $"Update available: {release.Tag}. Open Help / About (? or F1) to download and install it.";
+                view.Notice = view.Notice is "" or Unsaved ? update : view.Notice + Environment.NewLine + update;
+            }
         }
         catch (Exception error) when (error is IOException or HttpRequestException or System.Text.Json.JsonException or TaskCanceledException
                                           or KeyNotFoundException or InvalidOperationException or UnauthorizedAccessException) { }

@@ -6,6 +6,7 @@
     <w:DialogWindow.Footer>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <Button x:Name="Yes" Style="{StaticResource Primary}" Content="Yes" MinWidth="92" Margin="0,0,10,0"/>
+            <Button x:Name="Instead" MinWidth="92" Margin="0,0,10,0"/>
             <Button x:Name="No" Content="No" MinWidth="92" IsCancel="True"/>
         </StackPanel>
     </w:DialogWindow.Footer>

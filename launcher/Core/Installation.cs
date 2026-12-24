@@ -227,6 +227,14 @@ internal static class Installation
         return null;
     }
 
+    // The launcher once more, in the window chosen last and with this game folder.
+    public static ProcessStartInfo LauncherStartInfo(string? folder)
+    {
+        var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, LauncherName)) { UseShellExecute = false, WorkingDirectory = AppContext.BaseDirectory };
+        if (folder is not null) { start.ArgumentList.Add("--game-dir"); start.ArgumentList.Add(folder); }
+        return start;
+    }
+
     // The launcher re-runs itself as the session supervisor, so a closed launcher window
     // never strands staged game files.
     // approved: OpenXR layers the player just chose to disable (VrApiLayers.cs); remember: those of

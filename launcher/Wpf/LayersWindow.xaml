@@ -4,9 +4,9 @@
          xmlns:w="clr-namespace:GRIDAutosportVR.Wpf"
          Width="580" Height="460" MinWidth="460" MinHeight="360">
     <w:DialogWindow.Footer>
-        <DockPanel>
+        <DockPanel KeyboardNavigation.TabNavigation="Local">
             <Button x:Name="CloseVrCompatibility" DockPanel.Dock="Right" Content="Close" MinWidth="92" IsCancel="True"/>
-            <Button x:Name="ReenableLayer" Content="Re-enable selected" HorizontalAlignment="Left"/>
+            <Button x:Name="ReenableLayer" TabIndex="1" Content="Re-enable selected" HorizontalAlignment="Left"/>
         </DockPanel>
     </w:DialogWindow.Footer>
     <DockPanel>

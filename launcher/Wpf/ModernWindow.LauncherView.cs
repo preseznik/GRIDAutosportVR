@@ -68,6 +68,11 @@ internal sealed partial class ModernWindow : ILauncherView, IPageHost
     VrLayerRecoveryChoice ILauncherView.ConfirmLayerRecovery(VrLayerRecovery recovery) => Dialogs.LayerRecovery(recovery);
     TexturePackResult ILauncherView.InstallCockpitTextures(CockpitPackCatalog pack, string? localZip) => Dialogs.InstallTextures(pack, localZip);
 
+    UnsavedAnswer ILauncherView.AskAboutUnsaved() => Dialogs.Unsaved();
+    // The player knows both windows now.
+    void ILauncherView.RememberLauncher(bool classic) { preferences = Sized(preferences) with { Classic = classic, NoteSeen = true }; LauncherSettings.SaveWindow(preferences); }
+    void ILauncherView.CloseForOther() { switching = true; Close(); } // Saved already, and the other launcher reads the file now.
+
     private void ShowState() { if (launcher is not null) ShowState(launcher.Actions()); } // The pages fill themselves before the launcher exists.
 
     internal void ShowState(LauncherActions actions)
@@ -105,6 +110,7 @@ internal sealed partial class ModernWindow : ILauncherView, IPageHost
             : failed && launcher.LaunchStage != VrLaunchStatus.Running ? LaunchSteps.For(launcher.LaunchStage, "", lastDesktop, failed: true) : null;
         nextLaunch.ShowLaunch(lastDesktop ? "This launch" : "This VR launch", steps, launcher.Supervising ? notice : "", failed);
         ShowAttention(failed);
+        statusAnnouncer.Say(Attention.Visibility == Visibility.Visible ? AttentionTitle.Text + ". " + AttentionText.Text : SessionStatus.Text + ". " + SessionNotice.Text);
     }
 
     // The bar's second line: the launcher's last message, unless the state itself says more.
@@ -123,6 +129,8 @@ internal sealed partial class ModernWindow : ILauncherView, IPageHost
             : ("", "", "", () => { });
         attention = run;
         Attention.Visibility = title.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        NewLauncher.Visibility = !preferences.NoteSeen && title.Length == 0 && !launcher.Supervising ? Visibility.Visible : Visibility.Collapsed;
+        NewLauncherClassic.IsEnabled = can.SwitchLauncher;
         if (title.Length == 0) return;
         Attention.SetResourceReference(Border.BorderBrushProperty, failed ? "Red" : "Warn");
         AttentionFlag.Flag = failed ? LauncherFlag.Red : LauncherFlag.Yellow;

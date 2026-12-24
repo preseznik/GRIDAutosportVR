@@ -12,7 +12,7 @@
     <StackPanel>
         <DockPanel>
             <w:FlagMark x:Name="Flag" DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0,1,14,0"/>
-            <TextBox x:Name="LaunchStep" Style="{StaticResource Selectable}" Foreground="{DynamicResource Ink}" FontSize="15" MinHeight="44" AutomationProperties.Name="Launch step" AutomationProperties.LiveSetting="Polite"/>
+            <TextBox x:Name="LaunchStep" Style="{StaticResource Selectable}" Foreground="{DynamicResource Ink}" FontSize="15" MinHeight="44" AutomationProperties.Name="Launch step"/>
         </DockPanel>
         <ProgressBar x:Name="LaunchProgressBar" IsIndeterminate="True" Margin="0,10,0,0" AutomationProperties.Name="Launching"/>
         <TextBlock x:Name="LaunchHint" Style="{StaticResource Hint}" Margin="0,12,0,0"/>

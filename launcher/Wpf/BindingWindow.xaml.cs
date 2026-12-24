@@ -2,6 +2,7 @@ namespace GRIDAutosportVR.Wpf;
 
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Input;
 using System.Windows.Threading;
 
@@ -11,19 +12,20 @@ internal sealed partial class BindingWindow : DialogWindow
     private readonly DrivingBinder binder;
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(DrivingBinder.PollInterval) };
     private readonly bool buttonOnly;
+    private readonly Announcer announcer;
     private bool filling;
 
     // As DrivingBinder's.
     public BindingWindow(string? action, bool keyboard, bool buttonOnly = false, bool allDevices = true)
     {
         InitializeComponent();
-        this.buttonOnly = buttonOnly;
+        this.buttonOnly = buttonOnly; announcer = new(this);
         binder = new(action, keyboard, buttonOnly, allDevices);
         Title = Branding.Title + " — Bind " + (buttonOnly ? action!.ToLowerInvariant() : "driving controls");
         InputMethod.SetIsInputMethodEnabled(this, false); // An input method would keep the keys for itself.
         Source.Fill([("devices", DrivingBinder.Sources[0]), ("keyboard", DrivingBinder.Sources[1])]); Source.Pick(binder.Keyboard ? "keyboard" : "devices");
         Filter.Fill(DrivingBinder.Filters.Select(filter => (filter, filter))); Filter.SelectedIndex = binder.Filter;
-        AllDevices.Content = DrivingBinder.AllDevicesLabel; AllDevices.IsChecked = binder.AllDevices;
+        AllDevices.Content = DrivingBinder.AllDevicesLabel; AllDevices.IsChecked = binder.AllDevices; AutomationProperties.SetName(AllDevices, DrivingBinder.AllDevicesLabel);
         SourceRow.Visibility = FilterRow.Visibility = buttonOnly ? Visibility.Collapsed : Visibility.Visible;
         Source.SelectionChanged += (_, _) => Listen(); Filter.SelectionChanged += (_, _) => Listen(); Devices.SelectionChanged += (_, _) => Listen();
         AllDevices.Checked += (_, _) => Listen(); AllDevices.Unchecked += (_, _) => { if (Devices.SelectedIndex < 0 && Devices.HasItems) Devices.SelectedIndex = 0; Listen(); };
@@ -70,6 +72,7 @@ internal sealed partial class BindingWindow : DialogWindow
         BatchButtons.Visibility = Shown(binder.Asking);
         BindBatch.Content = binder.Accept;
         if (binder.Asking) BindBatch.Focus();
+        announcer.Say(Heading + ". " + binder.Instruction);
     }
 
     private static Visibility Shown(bool value) => value ? Visibility.Visible : Visibility.Collapsed;

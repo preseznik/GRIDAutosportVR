@@ -22,7 +22,15 @@ internal interface ILauncherView
     VrLayerRecoveryChoice ConfirmLayerRecovery(VrLayerRecovery recovery);
     // Installs the pack in a progress window, from localZip or the download.
     TexturePackResult InstallCockpitTextures(CockpitPackCatalog pack, string? localZip);
+
+    // LauncherController.SwitchLauncher: what to do with unsaved choices, the launcher window to open from
+    // now on (kept with this window's own preferences), and closing for it.
+    UnsavedAnswer AskAboutUnsaved();
+    void RememberLauncher(bool classic);
+    void CloseForOther();
 }
+
+internal enum UnsavedAnswer { Cancel, Discard, Save }
 
 // The launch progress window. The player may have closed it already: then both do nothing.
 internal interface ILaunchProgress

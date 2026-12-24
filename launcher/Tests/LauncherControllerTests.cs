@@ -71,6 +71,12 @@ internal static class LauncherControllerTests
         public bool ConfirmMissingControllers(string question) => throw new InvalidOperationException("No controllers are bound in these tests.");
         public VrLayerRecoveryChoice ConfirmLayerRecovery(VrLayerRecovery recovery) => LayerAnswers.Dequeue();
         public TexturePackResult InstallCockpitTextures(CockpitPackCatalog pack, string? localZip) => TextureResult;
+        public UnsavedAnswer? Unsaved { get; set; }
+        public List<bool> Remembered { get; } = [];
+        public Exception? CannotRemember { get; set; }
+        public UnsavedAnswer AskAboutUnsaved() => Unsaved ?? throw new InvalidOperationException("Nothing was unsaved.");
+        public void RememberLauncher(bool classic) { if (CannotRemember is { } error) throw error; Remembered.Add(classic); }
+        public void CloseForOther() => IsClosed = true;
     }
 
     // Off the test's own thread, whose message loop is not running.
@@ -81,10 +87,10 @@ internal static class LauncherControllerTests
         report = check;
         // Each part starts, and the tests after these too, without files another one saved.
         foreach (var part in new Action[] { () => States(game), Settings, () => Sessions(game), () => Layers(game), () => Desktop(game), () => Recovery(game), () => Headset(data, game),
-            () => Textures(game), Shortcuts, PanelButtons })
+            () => Textures(game), Shortcuts, PanelButtons, () => Switching(game) })
         {
             part();
-            foreach (var file in new[] { LauncherSettings.SettingsPath, HudPlacementFile.FilePath, VrLaunchStatus.StorePath, VrApiLayers.RecoveryPath, HeadsetResolution.StorePath }) File.Delete(file);
+            foreach (var file in new[] { LauncherSettings.SettingsPath, LauncherSettings.WindowPath, HudPlacementFile.FilePath, VrLaunchStatus.StorePath, VrApiLayers.RecoveryPath, HeadsetResolution.StorePath }) File.Delete(file);
         }
     }
 
@@ -380,6 +386,43 @@ internal static class LauncherControllerTests
         Check(window == new LauncherWindow(1000, 700, true, false, "Session|VR HUD"));
     }
 
+    // To the other launcher window: only between sessions, with what the player says about unsaved choices.
+    private static void Switching(string game)
+    {
+        var view = new View(game, null, null, "exit 0", "exit 0", "exit 0");
+        view.Launcher.Open();
+        view.CapturingShortcut = true;
+        Check(!view.Launcher.Actions().SwitchLauncher);
+        view.Launcher.SwitchLauncher(classic: true);
+        Check(view.Started.Count == 0 && view.Remembered.Count == 0 && !view.IsClosed, "not while a key is waited for");
+        view.CapturingShortcut = false;
+        view.Launcher.SwitchLauncher(classic: true);
+        Check(view.IsClosed && view.Remembered.SequenceEqual([true]) && view.Started.Single().SequenceEqual(["GRIDAutosportVR.exe", "--game-dir", game]), string.Join(' ', view.Started.SelectMany(s => s)));
+        Check(!File.Exists(LauncherSettings.SettingsPath), "switching saves no settings of its own");
+
+        // Unsaved choices.
+        var saved = new Choices(LaunchMode: "Race"); var edited = saved with { Laps = 9 };
+        LauncherSettings.Save(saved);
+        foreach (var (answer, closes, kept) in new[] { (UnsavedAnswer.Cancel, false, saved), (UnsavedAnswer.Discard, true, saved), (UnsavedAnswer.Save, true, edited) })
+        {
+            view = new View(game, null, null, "exit 0") { Unsaved = answer };
+            view.Launcher.Open(); view.Choices = edited;
+            view.Launcher.SwitchLauncher(classic: false);
+            Check(view.IsClosed == closes && view.Started.Count == (closes ? 1 : 0) && view.Remembered.SequenceEqual(closes ? [false] : Array.Empty<bool>()) && LauncherSettings.Load() == kept, answer.ToString());
+        }
+
+        // What cannot be done leaves this window open, and the next start as it was.
+        LauncherSettings.SaveWindow(new());
+        view = new View(null, null, null) { Choices = edited };
+        view.Launcher.Open();
+        view.Launcher.SwitchLauncher(classic: true); // No process is left.
+        Check(!view.IsClosed && view.Started.Single().Length == 1 && view.Remembered.SequenceEqual([true, false]) && view.Notice == "The Classic launcher could not be opened: it did not start.", view.Notice);
+        view = new View(null, null, null, "exit 0") { CannotRemember = new UnauthorizedAccessException("Access to the path is denied.") };
+        view.Launcher.Open();
+        view.Launcher.SwitchLauncher(classic: false);
+        Check(!view.IsClosed && view.Started.Count == 0 && view.Notice == "The new launcher was not opened, because the choice could not be saved: Access to the path is denied.", view.Notice);
+    }
+
     // Every launcher choice with another value than its default.
     internal static Choices EveryChoice()
     {
@@ -428,7 +471,46 @@ internal static class LauncherControllerTests
             form.Hide();
             view.ShowChoices(new());
             Check(view.Choices == new Choices());
+            form.Close();
+            ClassicSwitches(sample with { SkipIntro = false });
         }
         finally { File.Delete(LauncherSettings.SettingsPath); File.Delete(HudPlacementFile.FilePath); LauncherAppearance.Modern = modern; }
+    }
+
+    // Classic's way to the new window, and what it says when that one did not open.
+    private static void ClassicSwitches(Choices saved)
+    {
+        LauncherSettings.SaveWindow(new LauncherWindow(1000, 700, false, true, "VR HUD", new WindowBounds(1100, 760), Classic: true));
+        var settings = File.ReadAllBytes(LauncherSettings.SettingsPath);
+        MainForm Open(string? problem = null)
+        {
+            var form = new MainForm(null, null, null, problem) { ShowInactive = true, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(-30000, -30000) };
+            form.Show(); return form;
+        }
+        T Find<T>(MainForm form, string name) where T : Control => (T)form.Controls.Find(name, true).Single();
+        LauncherController Launcher(MainForm form) => (LauncherController)typeof(MainForm).GetField("launcher", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(form)!;
+
+        using (var form = Open("The new launcher window could not open, so this is the Classic launcher."))
+        {
+            Check(Find<SelectableStatusText>(form, "SessionNotice").Text.StartsWith("The new launcher window could not open"));
+            List<string[]> started = [];
+            Launcher(form).StartProcess = start => { started.Add([.. start.ArgumentList]); return Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c exit 0") { UseShellExecute = false, CreateNoWindow = true }); };
+            form.Tabs.SelectedIndex = 3;
+            Find<CheckBox>(form, "DiagnosticLogging").Checked = false;
+            form.AnswerUnsaved = () => UnsavedAnswer.Cancel;
+            Find<Button>(form, "UseNewLauncher").PerformClick();
+            Check(!form.IsDisposed && started.Count == 0 && LauncherSettings.LoadWindow().Classic);
+            form.AnswerUnsaved = () => UnsavedAnswer.Discard;
+            Find<Button>(form, "UseNewLauncher").PerformClick();
+            Check(form.IsDisposed && started.Single().Length == 0, "Classic closes for the new window");
+        }
+        // Only the choice of window changed: also in this window's size, view and closed sections, and the other's.
+        Check(LauncherSettings.LoadWindow() == new LauncherWindow(1000, 700, false, true, "VR HUD", new WindowBounds(1100, 760), Classic: false, NoteSeen: true), LauncherSettings.LoadWindow().ToString());
+        Check(File.ReadAllBytes(LauncherSettings.SettingsPath).SequenceEqual(settings) && LauncherSettings.Load() == saved);
+        // Closed without switching, Classic stays the player's launcher.
+        LauncherSettings.SaveWindow(LauncherSettings.LoadWindow() with { Classic = true });
+        using (var form = Open()) form.Close();
+        Check(LauncherSettings.LoadWindow() is { Classic: true, NoteSeen: true });
+        File.Delete(LauncherSettings.WindowPath);
     }
 }

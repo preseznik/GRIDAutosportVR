@@ -34,16 +34,17 @@
 
         <!-- Rail -->
         <Border Grid.Row="1" Background="{DynamicResource Rail}" BorderBrush="{DynamicResource Hair}" BorderThickness="0,0,1,0">
-            <DockPanel>
+            <DockPanel KeyboardNavigation.TabNavigation="Local">
                 <Image x:Name="Logo" DockPanel.Dock="Top" Width="112" Margin="0,14,0,10" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="GRID Autosport VR logo"/>
-                <StackPanel x:Name="RailFoot" DockPanel.Dock="Bottom" Margin="14">
+                <StackPanel x:Name="RailFoot" DockPanel.Dock="Bottom" Margin="14" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2">
                     <ListBox x:Name="LauncherView" Style="{StaticResource Segments}" HorizontalAlignment="Stretch" AutomationProperties.Name="Simple or Advanced launcher view" Margin="0,0,0,10"/>
                     <Button x:Name="SwitchView" Style="{StaticResource Symbol}" Content="&#xE9E9;" Height="36" Margin="0,0,0,8" Visibility="Collapsed"
                             ToolTip="Switch between the Simple and the Advanced view" AutomationProperties.Name="Switch between Simple and Advanced view"/>
                     <Button x:Name="HelpAbout" ToolTip="Help / About. You can also press F1."/>
                 </StackPanel>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                    <StackPanel x:Name="Pages" AutomationProperties.Name="Pages"/>
+                    <!-- Tab stops at the open page only; the arrow keys go to the others and to its sections. -->
+                    <StackPanel x:Name="Pages" AutomationProperties.Name="Pages" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1"/>
                 </ScrollViewer>
             </DockPanel>
         </Border>
@@ -58,11 +59,22 @@
                         <DockPanel>
                             <w:FlagMark x:Name="AttentionFlag" DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0,2,14,0"/>
                             <StackPanel>
-                                <TextBlock x:Name="AttentionTitle" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"/>
+                                <TextBlock x:Name="AttentionTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                 <TextBox x:Name="AttentionText" Style="{StaticResource Selectable}" Margin="0,2,0,0"/>
                                 <Button x:Name="AttentionAction" HorizontalAlignment="Left" Margin="0,10,0,0"/>
                             </StackPanel>
                         </DockPanel>
+                    </Border>
+                    <!-- Until the player has read it: this window is new. -->
+                    <Border x:Name="NewLauncher" Background="{DynamicResource Cell}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="14,12,14,6" Margin="0,0,0,20" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock Text="This is the new launcher" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"/>
+                            <TextBlock x:Name="NewLauncherNote" Style="{StaticResource Hint}" MaxWidth="Infinity" Margin="0,2,0,10"/>
+                            <WrapPanel>
+                                <Button x:Name="NewLauncherSeen" Content="OK" MinWidth="72" Margin="0,0,10,8" AutomationProperties.Name="OK, close this note"/>
+                                <Button x:Name="NewLauncherClassic" Content="Use the Classic launcher" Margin="0,0,10,8"/>
+                            </WrapPanel>
+                        </StackPanel>
                     </Border>
                     <StackPanel Orientation="Horizontal" Margin="-3,0,0,6">
                         <w:Slashes Count="3" Height="24" Fill="{DynamicResource Red}" VerticalAlignment="Center" Margin="0,0,12,0"/>
@@ -97,14 +109,14 @@
                 <DockPanel x:Name="StatusArea" Margin="20,0,16,0">
                     <w:FlagMark x:Name="StatusFlag" VerticalAlignment="Center" Margin="0,0,12,0"/>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="SessionStatus" Style="{StaticResource H2}" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+                        <TextBlock x:Name="SessionStatus" Style="{StaticResource H2}" TextTrimming="CharacterEllipsis"/>
                         <TextBox x:Name="SessionNotice" Style="{StaticResource Selectable}" FontSize="13" MaxHeight="35" VerticalScrollBarVisibility="Hidden"
-                                 AutomationProperties.Name="Launcher message" AutomationProperties.LiveSetting="Polite"/>
+                                 AutomationProperties.Name="Launcher message"/>
                     </StackPanel>
                 </DockPanel>
-                <DockPanel x:Name="ActionArea" Grid.Column="1">
+                <DockPanel x:Name="ActionArea" Grid.Column="1" KeyboardNavigation.TabNavigation="Local">
                     <Button x:Name="LaunchVr" DockPanel.Dock="Right" Style="{StaticResource LaunchVr}" MinWidth="192"/>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
                         <Button x:Name="OpenLogs" Content="Open logs" Margin="0,0,12,0" ToolTip="Open the latest session folder, or the headset logs if no session is available."/>
                         <Button x:Name="EndSession" Content="End session" Margin="0,0,12,0" Visibility="Collapsed"
                                 ToolTip="Close this session's game (as its close button does) and restore the original game files. In Practice and Race, the game's pause menu also has Quit."/>

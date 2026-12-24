@@ -5,16 +5,16 @@
          Width="680" Height="560" MinWidth="560" MinHeight="420" Scrolls="True">
     <w:DialogWindow.Footer>
         <Grid>
-            <DockPanel x:Name="CaptureButtons">
+            <DockPanel x:Name="CaptureButtons" KeyboardNavigation.TabNavigation="Local">
                 <Button x:Name="CancelBinding" DockPanel.Dock="Right" Content="Cancel" MinWidth="92"/>
-                <StackPanel Orientation="Horizontal">
+                <StackPanel Orientation="Horizontal" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
                     <Button x:Name="SkipStep" Content="Skip / keep current" Margin="0,0,10,0"/>
                     <Button x:Name="TryAgain" Content="Try again" Margin="0,0,10,0"/>
                 </StackPanel>
             </DockPanel>
-            <DockPanel x:Name="BatchButtons">
+            <DockPanel x:Name="BatchButtons" KeyboardNavigation.TabNavigation="Local">
                 <Button x:Name="Finish" DockPanel.Dock="Right" Content="Finish" MinWidth="92"/>
-                <StackPanel Orientation="Horizontal">
+                <StackPanel Orientation="Horizontal" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
                     <Button x:Name="BindBatch" Style="{StaticResource Primary}" Margin="0,0,10,0"/>
                     <Button x:Name="SkipBatch" Content="Skip batch" Margin="0,0,10,0"/>
                 </StackPanel>
@@ -30,7 +30,7 @@
         <TextBlock x:Name="Instruction" TextWrapping="Wrap" LineHeight="21" MaxWidth="600" HorizontalAlignment="Left"/>
         <StackPanel x:Name="Capture">
             <Border Background="{DynamicResource Cell}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="14,11,14,13" Margin="0,16,0,20" SnapsToDevicePixels="True">
-                <TextBlock x:Name="Status" Style="{StaticResource H2}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                <w:LiveText x:Name="Status" Style="{StaticResource H2}" TextWrapping="Wrap"/>
             </Border>
             <w:SettingRow x:Name="SourceRow" Label="Listen to"><ListBox x:Name="Source" Style="{StaticResource Segments}"/></w:SettingRow>
             <StackPanel x:Name="DeviceOptions">

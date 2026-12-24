@@ -6,9 +6,10 @@ namespace GRIDAutosportVR;
 // Window preferences have their own file: closing the UI must not save pending
 // car/track/graphics edits. Dimensions are client-area pixels at 96 DPI.
 // CollapsedSections holds section titles joined by '|'; null keeps every section open. Width, Height
-// and Maximized are the Classic window's; Wpf the new window's own.
+// and Maximized are the Classic window's; Wpf the new window's own. Classic: the launcher opens in the
+// Classic window. NoteSeen: the player was told of the new window, or never knew another.
 internal sealed record LauncherWindow(int Width = 900, int Height = 720, bool Maximized = false, bool? AdvancedView = null,
-    string? CollapsedSections = null, WindowBounds? Wpf = null)
+    string? CollapsedSections = null, WindowBounds? Wpf = null, bool Classic = false, bool NoteSeen = false)
 {
     internal const char SectionSeparator = '|';
     internal bool Valid => Width is >= 320 and <= 8192 && Height is >= 240 and <= 8192 && (CollapsedSections?.Length ?? 0) <= 2048 && (Wpf is null || Wpf.Valid);

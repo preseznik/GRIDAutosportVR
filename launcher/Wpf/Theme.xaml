@@ -16,6 +16,15 @@
         </Setter>
     </Style>
 
+    <!-- Around what has no edge of its own. -->
+    <Style x:Key="TextFocus">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate><Rectangle Margin="-6,0" Stroke="{DynamicResource Ink}" StrokeThickness="2" SnapsToDevicePixels="True"/></ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- ==== Text ==== -->
     <Style x:Key="H1" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource Head}"/>
@@ -64,7 +73,7 @@
     <Style TargetType="Hyperlink">
         <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
         <Setter Property="TextDecorations" Value="None"/>
-        <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource TextFocus}"/>
         <Style.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter Property="TextDecorations" Value="Underline"/></Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="TextDecorations" Value="Underline"/></Trigger>
@@ -227,6 +236,7 @@
     <Style x:Key="Page" TargetType="RadioButton">
         <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
         <Setter Property="GroupName" Value="Pages"/>
+        <Setter Property="KeyboardNavigation.AcceptsReturn" Value="True"/>
         <Setter Property="Foreground" Value="{DynamicResource Mute}"/>
         <Setter Property="FontFamily" Value="{StaticResource Head}"/>
         <Setter Property="FontSize" Value="19"/>
@@ -329,7 +339,7 @@
     </Style>
 
     <Style x:Key="SectionHeading" TargetType="ToggleButton">
-        <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource TextFocus}"/>
         <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
         <Setter Property="Template">
             <Setter.Value>
@@ -543,7 +553,7 @@
 
     <!-- On and off. -->
     <Style x:Key="Switch" TargetType="CheckBox">
-        <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource TextFocus}"/>
         <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
         <Setter Property="HorizontalAlignment" Value="Left"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
@@ -577,7 +587,7 @@
     </Style>
     <!-- One of several ticks in a row. -->
     <Style TargetType="CheckBox">
-        <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource TextFocus}"/>
         <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
         <Setter Property="HorizontalAlignment" Value="Left"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
@@ -610,7 +620,7 @@
 
     <!-- One choice of a few, each on its own line. -->
     <Style TargetType="RadioButton">
-        <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource TextFocus}"/>
         <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
         <Setter Property="HorizontalAlignment" Value="Left"/>
         <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>

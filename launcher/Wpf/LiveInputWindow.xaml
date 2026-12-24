@@ -4,15 +4,15 @@
          xmlns:w="clr-namespace:GRIDAutosportVR.Wpf"
          Title="GRID Autosport VR — Live driving inputs" Heading="Live input" Width="900" Height="740" MinWidth="520" MinHeight="440">
     <w:DialogWindow.Footer>
-        <DockPanel>
+        <DockPanel KeyboardNavigation.TabNavigation="Local">
             <Button DockPanel.Dock="Right" Content="Close" MinWidth="92" IsCancel="True"/>
-            <Button x:Name="RefreshDevices" Content="Refresh devices" VerticalAlignment="Center"/>
-            <TextBlock x:Name="TestResult" TextWrapping="Wrap" VerticalAlignment="Center" Margin="16,0" AutomationProperties.LiveSetting="Polite"/>
+            <Button x:Name="RefreshDevices" TabIndex="1" Content="Refresh devices" VerticalAlignment="Center"/>
+            <w:LiveText x:Name="TestResult" TextWrapping="Wrap" VerticalAlignment="Center" Margin="16,0"/>
         </DockPanel>
     </w:DialogWindow.Footer>
     <DockPanel>
         <w:HelpNote x:Name="Introduction" DockPanel.Dock="Top" MaxWidth="760" HorizontalAlignment="Left"/>
-        <TextBlock x:Name="Status" DockPanel.Dock="Top" Style="{StaticResource H2}" TextWrapping="Wrap" Margin="0,14,0,12" AutomationProperties.LiveSetting="Polite"/>
+        <w:LiveText x:Name="Status" DockPanel.Dock="Top" Style="{StaticResource H2}" TextWrapping="Wrap" Margin="0,14,0,12"/>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,-12,0" AutomationProperties.Name="Devices">
             <StackPanel x:Name="Devices" Margin="0,0,12,0"/>
         </ScrollViewer>

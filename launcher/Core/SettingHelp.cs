@@ -57,6 +57,9 @@ internal static class SettingHelp
     // Before the Simple view's player sees every option for the first time.
     public const string AdvancedTitle = "Switch to Advanced view", AdvancedQuestion = "This shows every launcher option.\nYour settings stay unchanged.";
 
+    // Before the launcher changes to its other window with choices that are not saved.
+    public const string UnsavedTitle = "Unsaved changes", UnsavedQuestion = "Save your changes before the launcher switches?\nIf you discard them, your last saved settings stay.";
+
     // Null for a setting whose own page explains it.
     public static string? For(string setting) => Texts.GetValueOrDefault(setting);
 
@@ -93,6 +96,10 @@ internal static class SettingHelp
         HeadsetCheckNotes = "Check the 32-bit OpenXR runtime, or show a marker in each eye for up to 20 seconds. Connect your headset first.",
         VrCompatibilityNotes = "If an OpenXR add-on such as ReShade or OBS Mirror stops VR from starting, Launch VR names it and offers to disable it for GRID Autosport VR only. Other applications keep their settings.",
         RestoreDefaultsNotes = "Reset launcher choices. Save settings or launch to keep the reset. Game files and settings are unchanged.",
+        UseClassicNotes = "The launcher opens again in its previous window, now and at every start. Settings, careers and driving controls stay the same. Its Settings → Launcher preferences brings this window back.",
+        UseNewNotes = "The launcher opens again in its new window, now and at every start. Settings, careers and driving controls stay the same. Its Settings → Launcher preferences brings this window back.",
+        NewLauncherNotes = "Your settings, careers and driving controls are the same as before. The previous window is still here as the Classic launcher: Settings → Launcher preferences (in the Advanced view) switches to it at any time.",
+        RedStyleNotes = "The Classic launcher's red accents, or off for the plain Windows look. Both follow Windows light/dark and high-contrast settings. Save settings or launch to keep your choice.",
         NoProbeNotes = "Place AutosportXRProbe.exe in this package's probe folder to enable these checks.",
         GraphicsPresetNotes = "Game settings uses the quality you chose in GRID Autosport. Any other preset applies to VR launches only: the launcher sets it in the game's graphics settings for the session and puts yours back afterwards. Changes made inside the game during a VR session last for that session only.",
         QualityNotes = "The game's own Graphics menu settings. With Game settings selected they show your current choices; changing one switches to Custom. Resolution, window and VSync stay as the game has them.",
