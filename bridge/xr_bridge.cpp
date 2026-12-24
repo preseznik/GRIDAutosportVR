@@ -1006,9 +1006,18 @@ bool Bridge::submit(const RECT (&rects)[2], DXGI_FORMAT sourceFormat, BridgePres
         if ((pixels.cx >= source.cx && pixels.cy >= source.cy) || !prepareScreenFilter()) pixels = {};
         if (pixels.cx && screenChain.handle && (screenChain.width != UINT(pixels.cx) || screenChain.height != UINT(pixels.cy) ||
                                                 screenChain.format != format)) dropScreenChain();
-        if (pixels.cx && !screenChain.handle)
-            AutosportLog("Seated screen %.2f x %.2f m at %.2f m: %ldx%ld picture filtered to %ldx%ld", screenSize.width, screenSize.height,
-                         AutosportScreenDistance(), source.cx, source.cy, pixels.cx, pixels.cy);
+        if (pixels.cx && !screenChain.handle) {
+            try {
+                createChain(screenChain, pixels.cx, pixels.cy, format);
+                AutosportLog("Seated screen %.2f x %.2f m at %.2f m: %ldx%ld picture filtered to %ldx%ld", screenSize.width, screenSize.height,
+                             AutosportScreenDistance(), source.cx, source.cy, pixels.cx, pixels.cy);
+            } catch (const std::exception& error) {
+                screenFilterOff = true;
+                AutosportLog("Seated screen filter unavailable: %s; the picture is sent as it is", error.what());
+                dropScreenChain();
+                pixels = {};
+            }
+        }
     }
     const bool filtered = pixels.cx > 0;
     if (!filtered) for (unsigned i=0; i<eyeCount; ++i) {
@@ -1020,7 +1029,7 @@ bool Bridge::submit(const RECT (&rects)[2], DXGI_FORMAT sourceFormat, BridgePres
     for (unsigned i=0; i<eyeCount; ++i) {
         Chain& chain = filtered ? screenChain : chains[i];
         const auto& r = rects[i];
-        if (!chain.handle) createChain(chain, filtered ? pixels.cx : r.right-r.left, filtered ? pixels.cy : r.bottom-r.top, format);
+        if (!chain.handle) createChain(chain, r.right-r.left,r.bottom-r.top,format);
         XrSwapchainImageAcquireInfo acquire{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
         uint32_t index{};
         checked(xrAcquireSwapchainImage(chain.handle,&acquire,&index), "acquire_eye_image");

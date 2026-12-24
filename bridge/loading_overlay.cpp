@@ -67,7 +67,9 @@ void __cdecl AutosportDrawFrontendOverlay(void* renderer, void* root, void* came
     // replay from any camera; the HUD (0x1B7AEB) and the other passes still draw, and loading, intro
     // shots and the pause menu keep it. Only then: Normal play's main menus are a scene too (they
     // follow a StateLoading), and this pass draws them; 0.2.3 skipped it there and the menus vanished.
-    if (_ReturnAddress() == frontendPass1 && (AutosportCarCameraLive() || (AutosportReplayShown() && !AutosportPauseMenuShown()))) {
+    // A video over the scene keeps every pass.
+    if (_ReturnAddress() == frontendPass1 && !AutosportSceneVideo() && !AutosportIntroVideo() &&
+        (AutosportCarCameraLive() || (AutosportReplayShown() && !AutosportPauseMenuShown()))) {
         static LONG logged;
         if (InterlockedCompareExchange(&logged, 1, 0) == 0) AutosportLog("Race: loading panel FE pass skipped");
         return;

@@ -435,6 +435,9 @@ bool patchSlot(DWORD vtableRva, unsigned slot, DWORD expectedRva, void* replacem
 // StateInstantReplay with pause set (+0x124) only holds the picture under the crash menu.
 enum class Replay { None, Results, Instant, Crash };
 std::atomic<Replay> replay{Replay::None};
+// The answer for the whole native frame (AutosportSampleVehicleCamera): the hooks run in mid-frame.
+std::atomic<Replay> replayShown{Replay::None};
+ULONGLONG replayLeft; // when an instant replay went back to the race, else 0
 StateEnterFn stockReplayEnter, stockInstantReplayEnter;
 StateLeaveFn stockReplayLeave, stockInstantReplayLeave;
 void __fastcall replayEnter(void* state, void*, unsigned argument) {
@@ -867,17 +870,15 @@ void AutosportSampleVehicleCamera() {
     // row on a driving camera is driving again (after an instant replay, say). A new race start
     // or StateLoading clears it.
     static ULONGLONG drivingSince;
-    // A replay's cameras say nothing about the race. After the results' replay the results are back;
-    // after an instant replay the race goes on, with a few seconds for its own camera to return.
-    static Replay lastReplay = Replay::None;
-    static ULONGLONG replayLeft;
-    const Replay shown = replay.load();
+    // A replay's cameras say nothing about the race. The results follow their replay and the crash
+    // menu the crash shots. After an instant replay things are as before it: the crash menu, or the
+    // race, with a few seconds for its own camera to return.
+    const Replay shown = replay.load(), lastReplay = replayShown.exchange(shown);
     if (shown != lastReplay) {
         if (shown == Replay::None) {
-            raceOver = lastReplay == Replay::Results;
-            replayLeft = lastReplay == Replay::Instant ? GetTickCount64() : 0;
+            if (lastReplay != Replay::Instant) raceOver = true;
+            replayLeft = raceOver ? 0 : GetTickCount64();
         }
-        lastReplay = shown;
         drivingSince = 0;
     }
     const bool settling = replayLeft && GetTickCount64() - replayLeft < 5000;
@@ -922,7 +923,7 @@ void AutosportSampleVehicleCamera() {
 bool AutosportPreRaceIntro3D() { return intro3d && introShot && !carCameraSeen && !sceneVideo.load() && !AutosportReplayShown(); }
 void AutosportSetPauseState(const void* state) { pauseState = static_cast<const BYTE*>(state); }
 bool AutosportPauseMenuShown() { return pauseMenu; }
-bool AutosportReplayShown() { return replay.load() != Replay::None && regularPlay && headset; }
+bool AutosportReplayShown() { return replayShown.load() != Replay::None && regularPlay && headset; }
 bool AutosportLoadingScreen() { return phase.load() == Phase::Loading; }
 // A race scene of a race with a HUD (not the frontend's 3D car scenes): its 2D menus and overlays draw
 // with the race's frontend camera (native_ovr updateUiCamera).
@@ -989,6 +990,8 @@ void __fastcall AutosportLoadingEntered(void* dispatcher, void*, const void* eve
     if (introVideo.exchange(0)) AutosportLog("Intro video state forgotten at StateLoading");
     if (sceneVideo.exchange(nullptr)) AutosportLog("Video over the race scene forgotten at StateLoading");
     if (replay.exchange(Replay::None) != Replay::None) AutosportLog("Replay forgotten at StateLoading");
+    replayShown.store(Replay::None);
+    replayLeft = 0;
     vehicleViews = nullptr;
     drivingViews.store(0);
     drivingView = true;
