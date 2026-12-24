@@ -220,6 +220,16 @@ struct Bridge {
     BridgeView views[2]{};
     Chain chains[2]{};
     std::vector<int64_t> formats;
+    // The seated screen's own, smaller image (screenPixels, drawScreen).
+    Chain screenChain{};
+    ComPtr<ID3D11PixelShader> screenPS;
+    ComPtr<ID3D11Buffer> screenBuffer;
+    float screenDensity[2]{}; // pixels per unit tangent, 0 before the first seated screen frame
+    bool screenFilterOff{};
+    void measureScreenDensity();
+    SIZE screenPixels(SIZE source, XrExtent2Df size);
+    bool prepareScreenFilter() noexcept;
+    void drawScreen(ID3D11Texture2D* target, DXGI_FORMAT targetFormat, const RECT& rect, SIZE pixels, DXGI_FORMAT sourceFormat);
     void initXR();
     bool locate();
     // The frame's layers in order (null entries skipped): the eye images or seated screen first,
@@ -280,6 +290,12 @@ struct Bridge {
             Sleep(1);
         }
     }
+    void dropScreenChain() {
+        if (!screenChain.handle) return;
+        require(drain(), "gpu_work_pending");
+        checked(xrDestroySwapchain(screenChain.handle), "xrDestroySwapchain");
+        screenChain = {};
+    }
     void dropChains() {
         require(drain(), "gpu_work_pending");
         for (Chain& chain : chains) {
@@ -323,6 +339,7 @@ struct Bridge {
         const char* outcome = stopSession();
         AutosportLog("XR shutdown handshake=%s releasing_gpu_and_swapchains", outcome);
         dropChains();
+        dropScreenChain();
         dropPanel();
         if (metersStarted && (AutosportPerformanceDisplay() || AutosportDiagnosticLogging())) {
             AutosportLog("Performance display=%u updates=%u last_fps=%.1f last_gpu=%.0f display_hz=%.2f",
@@ -703,8 +720,8 @@ EyeFormat Bridge::eyeFormat(DXGI_FORMAT source) const {
 }
 
 void Bridge::convert(ID3D11Texture2D* target, DXGI_FORMAT targetFormat, const RECT& rect, bool decode) {
-    if (!deferred) {
-        checked(device->CreateDeferredContext(0, &deferred), "create_conversion_context");
+    if (!deferred) checked(device->CreateDeferredContext(0, &deferred), "create_conversion_context");
+    if (!blitPS) {
         constexpr char shader[] = R"(
             Texture2D<float4> source : register(t0);
             cbuffer Crop : register(b0) { int2 origin; int decode; int unused; };
@@ -719,11 +736,11 @@ void Bridge::convert(ID3D11Texture2D* target, DXGI_FORMAT targetFormat, const RE
         ComPtr<ID3DBlob> vs, ps;
         checked(D3DCompile(shader, sizeof(shader)-1, nullptr,nullptr,nullptr,"vs","vs_4_0",0,0,&vs,nullptr), "compile_conversion_vs");
         checked(D3DCompile(shader, sizeof(shader)-1, nullptr,nullptr,nullptr,"ps","ps_4_0",0,0,&ps,nullptr), "compile_conversion_ps");
-        checked(device->CreateVertexShader(vs->GetBufferPointer(),vs->GetBufferSize(),nullptr,&blitVS), "create_conversion_vs");
-        checked(device->CreatePixelShader(ps->GetBufferPointer(),ps->GetBufferSize(),nullptr,&blitPS), "create_conversion_ps");
+        if (!blitVS) checked(device->CreateVertexShader(vs->GetBufferPointer(),vs->GetBufferSize(),nullptr,&blitVS), "create_conversion_vs");
         D3D11_BUFFER_DESC buffer{};
         buffer.ByteWidth = 16; buffer.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
         checked(device->CreateBuffer(&buffer,nullptr,&cropBuffer), "create_crop_buffer");
+        checked(device->CreatePixelShader(ps->GetBufferPointer(),ps->GetBufferSize(),nullptr,&blitPS), "create_conversion_ps");
     }
     if (!snapshotView) checked(device->CreateShaderResourceView(snapshot.Get(), nullptr, &snapshotView), "create_source_srv");
     D3D11_RENDER_TARGET_VIEW_DESC desc{};
@@ -743,6 +760,114 @@ void Bridge::convert(ID3D11Texture2D* target, DXGI_FORMAT targetFormat, const RE
     deferred->Draw(3,0);
     ComPtr<ID3D11CommandList> commands;
     checked(deferred->FinishCommandList(FALSE,&commands), "finish_conversion");
+    context->ExecuteCommandList(commands.Get(), TRUE);
+}
+
+// The seated screen covers far fewer headset pixels than the picture has: with a Quest 3 and the
+// screen at 1.5 m the eye image is shown at about 1/1.4 of its width and 1/2.6 of its height (its
+// pixels are not square on the screen), at 3 m at half that. Runtimes sample a quad layer bilinearly
+// from its one full-size image, which skips most of those rows, so thin lines and text broke up and
+// shimmered whatever the game's anti-aliasing (user report, 23 Dec). The bridge therefore shrinks the
+// picture itself, to a quarter more pixels than the runtime's own eye image spends on the screen (it
+// is still sampled once more there, which that hides), and never enlarges it.
+void Bridge::measureScreenDensity() {
+    if (screenDensity[0] > 0) return;
+    screenDensity[0] = screenDensity[1] = 1000.f; // about a Quest 3's, should the runtime not say
+    const auto& f = located[0].fov;
+    const float across = std::tan(f.angleRight) - std::tan(f.angleLeft), up = std::tan(f.angleUp) - std::tan(f.angleDown);
+    XrSystemGetInfo info{XR_TYPE_SYSTEM_GET_INFO};
+    info.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
+    XrSystemId system{};
+    XrViewConfigurationView view[2]{{XR_TYPE_VIEW_CONFIGURATION_VIEW}, {XR_TYPE_VIEW_CONFIGURATION_VIEW}};
+    uint32_t n{};
+    if (XR_SUCCEEDED(xrGetSystem(instance, &info, &system)) &&
+        XR_SUCCEEDED(xrEnumerateViewConfigurationViews(instance, system, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, 2, &n, view)) &&
+        n == 2 && view[0].recommendedImageRectWidth && view[0].recommendedImageRectHeight && across > .1f && up > .1f) {
+        screenDensity[0] = 1.25f * float(view[0].recommendedImageRectWidth) / across;
+        screenDensity[1] = 1.25f * float(view[0].recommendedImageRectHeight) / up;
+    }
+    AutosportLog("Seated screen density %.0f x %.0f pixels per unit tangent (recommended eye %ux%u)", screenDensity[0], screenDensity[1],
+                 view[0].recommendedImageRectWidth, view[0].recommendedImageRectHeight);
+}
+SIZE Bridge::screenPixels(SIZE source, XrExtent2Df size) {
+    measureScreenDensity();
+    const float distance = AutosportScreenDistance();
+    auto fit = [](float wanted, LONG available) { return std::clamp(LONG(std::ceil(wanted)), (std::min)(LONG(64), available), available); };
+    return {fit(size.width / distance * screenDensity[0], source.cx), fit(size.height / distance * screenDensity[1], source.cy)};
+}
+bool Bridge::prepareScreenFilter() noexcept {
+    if (screenFilterOff) return false;
+    if (screenPS) return true;
+    // A tent filter two screen pixels wide, in linear light. ratio: source pixels per screen pixel.
+    constexpr char shader[] = R"(
+        Texture2D<float4> source : register(t0);
+        cbuffer Screen : register(b0) { int2 origin; int2 extent; float2 ratio; int decode; int encode; };
+        float4 vs(uint id : SV_VertexID) : SV_Position {
+            return float4(id==1 ? 3 : -1, id==2 ? -3 : 1, 0, 1);
+        }
+        float4 ps(float4 position : SV_Position) : SV_Target {
+            const float2 centre = position.xy * ratio;
+            const int2 first = int2(ceil(centre - ratio - .5)), last = int2(floor(centre + ratio - .5));
+            float3 sum = 0;
+            float total = 0;
+            [loop] for (int y = first.y; y <= last.y; ++y) {
+                const float wy = 1 - abs(y + .5 - centre.y) / ratio.y;
+                [loop] for (int x = first.x; x <= last.x; ++x) {
+                    const float w = wy * (1 - abs(x + .5 - centre.x) / ratio.x);
+                    float3 c = source.Load(int3(origin + clamp(int2(x, y), int2(0, 0), extent - 1), 0)).rgb;
+                    if (decode) { c = saturate(c); c = c <= .04045 ? c / 12.92 : pow((c + .055) / 1.055, 2.4); }
+                    sum += w * c;
+                    total += w;
+                }
+            }
+            float3 c = sum / max(total, 1e-4);
+            if (encode) { c = saturate(c); c = c <= .0031308 ? c * 12.92 : 1.055 * pow(c, 1 / 2.4) - .055; }
+            return float4(c, 1);
+        })";
+    try {
+        ComPtr<ID3DBlob> vs, ps;
+        ComPtr<ID3D11PixelShader> built;
+        checked(D3DCompile(shader, sizeof(shader)-1, nullptr,nullptr,nullptr,"ps","ps_4_0",0,0,&ps,nullptr), "compile_screen_ps");
+        if (!deferred) checked(device->CreateDeferredContext(0, &deferred), "create_screen_context");
+        if (!blitVS) {
+            checked(D3DCompile(shader, sizeof(shader)-1, nullptr,nullptr,nullptr,"vs","vs_4_0",0,0,&vs,nullptr), "compile_screen_vs");
+            checked(device->CreateVertexShader(vs->GetBufferPointer(),vs->GetBufferSize(),nullptr,&blitVS), "create_screen_vs");
+        }
+        D3D11_BUFFER_DESC buffer{};
+        buffer.ByteWidth = 32; buffer.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        checked(device->CreateBuffer(&buffer, nullptr, &screenBuffer), "create_screen_buffer");
+        checked(device->CreatePixelShader(ps->GetBufferPointer(),ps->GetBufferSize(),nullptr,&built), "create_screen_ps");
+        screenPS = built;
+        return true;
+    } catch (const std::exception& error) {
+        screenFilterOff = true;
+        AutosportLog("Seated screen filter unavailable: %s; the picture is sent as it is", error.what());
+        return false;
+    }
+}
+void Bridge::drawScreen(ID3D11Texture2D* target, DXGI_FORMAT targetFormat, const RECT& rect, SIZE pixels, DXGI_FORMAT sourceFormat) {
+    if (!snapshotView) checked(device->CreateShaderResourceView(snapshot.Get(), nullptr, &snapshotView), "create_source_srv");
+    D3D11_RENDER_TARGET_VIEW_DESC desc{};
+    desc.Format = targetFormat; desc.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
+    ComPtr<ID3D11RenderTargetView> rtv;
+    checked(device->CreateRenderTargetView(target, &desc, &rtv), "create_screen_target");
+    struct { LONG origin[2], extent[2]; float ratio[2]; int decode, encode; } screen{
+        {rect.left, rect.top}, {rect.right - rect.left, rect.bottom - rect.top},
+        {float(rect.right - rect.left) / float(pixels.cx), float(rect.bottom - rect.top) / float(pixels.cy)},
+        !isSrgb(sourceFormat), !isSrgb(targetFormat)};
+    static_assert(sizeof(screen) == 32);
+    deferred->UpdateSubresource(screenBuffer.Get(), 0, nullptr, &screen, 0, 0);
+    D3D11_VIEWPORT viewport{0, 0, float(pixels.cx), float(pixels.cy), 0, 1};
+    deferred->RSSetViewports(1, &viewport);
+    deferred->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    deferred->VSSetShader(blitVS.Get(), nullptr, 0);
+    deferred->PSSetShader(screenPS.Get(), nullptr, 0);
+    deferred->PSSetConstantBuffers(0, 1, screenBuffer.GetAddressOf());
+    deferred->PSSetShaderResources(0, 1, snapshotView.GetAddressOf());
+    deferred->OMSetRenderTargets(1, rtv.GetAddressOf(), nullptr);
+    deferred->Draw(3, 0);
+    ComPtr<ID3D11CommandList> commands;
+    checked(deferred->FinishCommandList(FALSE, &commands), "finish_screen");
     context->ExecuteCommandList(commands.Get(), TRUE);
 }
 
@@ -848,6 +973,7 @@ bool Bridge::submit(const RECT (&rects)[2], DXGI_FORMAT sourceFormat, BridgePres
         report("waiting_for_level_screen_anchor");
         return false;
     }
+    AutosportCubeProbeFrame(device.Get(), context.Get());
     const unsigned eyeCount = flat ? 1u : 2u;
     const EyeFormat chosen = eyeFormat(sourceFormat);
     const DXGI_FORMAT format = chosen.format;
@@ -856,16 +982,45 @@ bool Bridge::submit(const RECT (&rects)[2], DXGI_FORMAT sourceFormat, BridgePres
         AutosportLog("Eye colour: source format=%u swapchain format=%u %s%s", unsigned(sourceFormat), unsigned(format),
                      chosen.copy ? "copy" : chosen.decode ? "decode_to_srgb" : "convert", AutosportClassicColor() ? " (classic colors)" : "");
     }
-    for (unsigned i=0; i<eyeCount; ++i) {
+    XrExtent2Df screenSize{};
+    SIZE pixels{};
+    if (flat) {
+        // A whole-texture source (the game's back buffer) keeps its pixel aspect. An eye image
+        // covers the field of view the game rendered with, so show it at that tangent aspect;
+        // the game's pixels need not be square (the legacy 400x600 eye was not).
+        D3D11_TEXTURE2D_DESC canvas{};
+        snapshot->GetDesc(&canvas);
+        const auto& f = located[0].fov;
+        // The field of view the game rendered the flat frame with (native_ovr applyViews):
+        // centred and at least 16:9.
+        const float tangentAspect = (std::max)((std::tan(-f.angleLeft) + std::tan(f.angleRight)) /
+                                               (std::tan(f.angleUp) + std::tan(-f.angleDown)), 16.f / 9.f);
+        const SIZE source{rects[0].right - rects[0].left, rects[0].bottom - rects[0].top};
+        const bool wholeTexture = UINT(source.cx) == canvas.Width && UINT(source.cy) == canvas.Height;
+        const float aspect = wholeTexture || !(tangentAspect > .2f && tangentAspect < 5.f) ? float(canvas.Width) / float(canvas.Height) : tangentAspect;
+        // At most 2.4 m wide and 1.8 m tall at any distance (further away it covers less of the
+        // view): 4:3 keeps the original 2.4 x 1.8 m.
+        constexpr float width = AutosportScreenWidth;
+        screenSize = aspect >= width / 1.8f ? XrExtent2Df{width, width / aspect} : XrExtent2Df{1.8f * aspect, 1.8f};
+        pixels = screenPixels(source, screenSize);
+        if ((pixels.cx >= source.cx && pixels.cy >= source.cy) || !prepareScreenFilter()) pixels = {};
+        if (pixels.cx && screenChain.handle && (screenChain.width != UINT(pixels.cx) || screenChain.height != UINT(pixels.cy) ||
+                                                screenChain.format != format)) dropScreenChain();
+        if (pixels.cx && !screenChain.handle)
+            AutosportLog("Seated screen %.2f x %.2f m at %.2f m: %ldx%ld picture filtered to %ldx%ld", screenSize.width, screenSize.height,
+                         AutosportScreenDistance(), source.cx, source.cy, pixels.cx, pixels.cy);
+    }
+    const bool filtered = pixels.cx > 0;
+    if (!filtered) for (unsigned i=0; i<eyeCount; ++i) {
         const auto& r = rects[i];
         if (chains[i].handle && (chains[i].width != UINT(r.right-r.left) || chains[i].height != UINT(r.bottom-r.top) ||
                                  chains[i].format != format)) { dropChains(); break; }
     }
     XrCompositionLayerProjectionView projections[2]{};
     for (unsigned i=0; i<eyeCount; ++i) {
-        Chain& chain = chains[i];
+        Chain& chain = filtered ? screenChain : chains[i];
         const auto& r = rects[i];
-        if (!chain.handle) createChain(chain, r.right-r.left,r.bottom-r.top,format);
+        if (!chain.handle) createChain(chain, filtered ? pixels.cx : r.right-r.left, filtered ? pixels.cy : r.bottom-r.top, format);
         XrSwapchainImageAcquireInfo acquire{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
         uint32_t index{};
         checked(xrAcquireSwapchainImage(chain.handle,&acquire,&index), "acquire_eye_image");
@@ -876,7 +1031,14 @@ bool Bridge::submit(const RECT (&rects)[2], DXGI_FORMAT sourceFormat, BridgePres
             require(index < chain.images.size() && chain.images[index].texture, "invalid_swapchain_image");
             auto* target = chain.images[index].texture;
             gpuUsed = true;
-            if (chosen.copy) {
+            if (filtered) {
+                // Without it the next frames are sent as they are; this one shows the last image.
+                try { drawScreen(target, format, r, pixels, sourceFormat); }
+                catch (const std::exception& error) {
+                    screenFilterOff = true;
+                    AutosportLog("Seated screen filter failed: %s; the picture is sent as it is", error.what());
+                }
+            } else if (chosen.copy) {
                 const D3D11_BOX box{UINT(r.left),UINT(r.top),0,UINT(r.right),UINT(r.bottom),1};
                 context->CopySubresourceRegion(target,0,0,0,0,snapshot.Get(),0,&box);
             } else {
@@ -906,21 +1068,7 @@ bool Bridge::submit(const RECT (&rects)[2], DXGI_FORMAT sourceFormat, BridgePres
         screen.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
         screen.subImage = projections[0].subImage;
         screen.pose = screenAnchor;
-        // A whole-texture source (the game's back buffer) keeps its pixel aspect. An eye image
-        // covers the field of view the game rendered with, so show it at that tangent aspect;
-        // the game's pixels need not be square (the legacy 400x600 eye was not).
-        D3D11_TEXTURE2D_DESC canvas{};
-        snapshot->GetDesc(&canvas);
-        const auto& f = located[0].fov;
-        // The field of view the game rendered the flat frame with (native_ovr applyViews):
-        // centred and at least 16:9.
-        const float tangentAspect = (std::max)((std::tan(-f.angleLeft) + std::tan(f.angleRight)) /
-                                               (std::tan(f.angleUp) + std::tan(-f.angleDown)), 16.f / 9.f);
-        const bool wholeTexture = UINT(rects[0].right - rects[0].left) == canvas.Width && UINT(rects[0].bottom - rects[0].top) == canvas.Height;
-        const float aspect = wholeTexture || !(tangentAspect > .2f && tangentAspect < 5.f) ? float(canvas.Width) / float(canvas.Height) : tangentAspect;
-        // At most 2.4 m wide and 1.8 m tall at any distance (further away it covers less of the
-        // view): 4:3 keeps the original 2.4 x 1.8 m.
-        screen.size = aspect >= 2.4f / 1.8f ? XrExtent2Df{2.4f, 2.4f / aspect} : XrExtent2Df{1.8f * aspect, 1.8f};
+        screen.size = screenSize;
         frameRate.interrupt();
         end(reinterpret_cast<const XrCompositionLayerBaseHeader*>(&screen), meterLayer());
         frameSent();

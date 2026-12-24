@@ -19,6 +19,11 @@ void AutosportSampleVehicleCamera();
 void AutosportSetPauseState(const void* state);
 bool AutosportPreRaceIntro3D();
 bool AutosportPauseMenuShown();
+// One of the game's replays is on screen (game_device.cpp Replay): in stereo from every camera.
+bool AutosportReplayShown();
+bool AutosportLoadingScreen();
+// The 2D menus and overlays of a race scene (paddock, tuning, results, replay controls) may be drawn.
+bool AutosportRaceMenus();
 bool AutosportRaceScene();
 // Headset play with the car camera live in a race: not the menus, an intro shot or the pause menu.
 bool AutosportCarCameraLive();
@@ -110,6 +115,8 @@ void AutosportHeadOrientation(float (&q)[4]);
 // one before (the game fits its shadows before BeginFrame). false without recent headset views.
 bool AutosportHeadView(float (&q)[4], float (&position)[3], float (&tangents)[4]);
 float AutosportScreenDistance();
+// The seated screen's width in metres at any distance; 16:9 pictures use all of it (xr_bridge submit).
+constexpr float AutosportScreenWidth = 2.4f;
 bool AutosportKeepActive();
 bool AutosportRecenterShortcut(unsigned& key, unsigned& modifiers);
 // Flat screen toggle (the launcher's Controls -> VR -> Flat screen): -gasvrflatkey=VK -gasvrflatmods=MASK,
@@ -142,6 +149,9 @@ struct ID3D11Device;
 void AutosportConfigureCockpitTextures(ID3D11Device* device, const wchar_t* sessionFolder, const wchar_t* gameFolder);
 // Test only: -gasvrcockpitprobe=N[,SCALE,SHIFT] logs the cockpit's lighting shaders and values (cockpit_light_probe.cpp).
 void AutosportConfigureCockpitLightProbe(ID3D11Device* device, const wchar_t* sessionFolder);
+// Test only: the reflection cube maps' faces over time (cube_probe.cpp).
+void AutosportConfigureCubeProbe(ID3D11Device* device, const wchar_t* sessionFolder);
+void AutosportCubeProbeFrame(ID3D11Device* device, ID3D11DeviceContext* context);
 // Cockpit light (cockpit_light.cpp): -gasvrnightcockpit=1 at night, =2 by day as well.
 void AutosportConfigureCockpitLight(ID3D11Device* device);
 // Launcher force feedback (force_feedback.cpp): -gasvrffb=STRENGTH,WEIGHT,VIBRATION, from DllMain.

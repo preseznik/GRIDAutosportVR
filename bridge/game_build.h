@@ -67,6 +67,9 @@ struct GameBuild {
     // "cmp byte ptr [eax+0AEE8h/0AEE9h],0" that turn on its use of the car's own steer and its added
     // correction (each followed by the branch that skips it).
     UINT steerCorrections[2];
+    // The replay states' vtables (StateReplay: REPLAY on the race results; StateInstantReplay: during a
+    // race and after a crash) and the slots the bridge wraps, 3 (enter) and 12 (leave), as above.
+    UINT replayTable, replayEnter, replayLeave, instantReplayTable, instantReplayEnter, instantReplayLeave;
 };
 
 // The running game's build, or nullptr when it is not a supported one.
