@@ -201,7 +201,7 @@ internal static class Program
     private static int CheckForInstaller(bool install, string game, string errorLog)
     {
         var problem = InstallProblem(install, Path.TrimEndingDirectorySeparator(game));
-        if (problem is null) return 0;
+        if (problem is null) { VrPlaySession.RemoveLeftovers(Path.TrimEndingDirectorySeparator(game)); return 0; }
         try { File.WriteAllText(errorLog, problem, new System.Text.UTF8Encoding(false)); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         return 1;
     }

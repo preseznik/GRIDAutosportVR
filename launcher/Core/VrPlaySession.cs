@@ -339,6 +339,7 @@ internal static partial class VrPlaySession
             if (File.Exists(Path.Combine(folder, Installation.BenchmarkLease))) throw new IOException("Restore the outstanding benchmark session first.");
             EnsureIdle(folder);
             RestoreLease(folder);
+            RemoveLeftovers(folder);
             var id = Guid.NewGuid().ToString("N");
             VrLaunchStatus.Report(VrLaunchStatus.Preparing, "Preparing the game files…", id);
             var session = sessionXml?.Invoke(choices);
@@ -562,8 +563,10 @@ internal static partial class VrPlaySession
         Record(id, "Staged verified " + build.Executable + " (" + build.Label + ") and bridge " + info.BridgeHash + ".");
     }
 
-    private static void RemoveMatching(string fileName, string expected, string id)
+    // Removes a file the session added. One still in use is set aside instead (VrPlaySession.Leftovers.cs).
+    private static void RemoveMatching(string folder, string fileName, string expected, string id)
     {
+        var aside = SetAsideFile(folder, id, expected);
         var timer = Stopwatch.StartNew();
         var retried = false;
         while (true)
@@ -571,22 +574,27 @@ internal static partial class VrPlaySession
             try
             {
                 // Hash the actual contents for each attempt. Do not allow writers
-                // between verification and delete; allow our open handle to be deleted.
+                // between verification and delete or rename; allow both to our open handle.
                 using (var input = new FileStream(fileName, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
                 {
                     if (Convert.ToHexStringLower(SHA256.HashData(input)) != expected) throw new IOException("Preserving independently changed file: " + fileName);
-                    File.Delete(fileName);
+                    try { File.Delete(fileName); }
+                    catch (Exception error) when (InUse(error) && !File.GetAttributes(fileName).HasFlag(FileAttributes.ReadOnly) && !File.Exists(aside))
+                    {
+                        File.Move(fileName, aside);
+                        Record(id, "Windows still has " + Path.GetFileName(fileName) + " in use; set aside as " + Path.GetFileName(aside) + " until it is released.");
+                    }
                 }
-                if (retried) Record(id, $"Released staged bridge after {timer.ElapsedMilliseconds} ms.");
+                if (retried) Record(id, $"Released {Path.GetFileName(fileName)} after {timer.ElapsedMilliseconds} ms.");
                 return;
             }
             catch (FileNotFoundException) { return; }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException && (error.HResult & 0xFFFF) is 5 or 32 or 33)
+            catch (Exception error) when (InUse(error))
             {
                 var entry = new FileInfo(fileName);
-                if (entry.Exists && entry.IsReadOnly) throw new IOException("The staged VR bridge is read-only. Preserving the file and recovery lease: " + fileName, error);
-                if (timer.Elapsed >= TimeSpan.FromSeconds(8)) throw new IOException("Windows is still denying removal of the staged VR bridge. The recovery lease was kept: " + fileName, error);
-                if (!retried) Record(id, "Waiting for Windows to release the verified staged bridge.");
+                if (entry.Exists && entry.IsReadOnly) throw new IOException("A file of the VR session is read-only. The file and recovery lease were kept: " + fileName, error);
+                if (timer.Elapsed >= TimeSpan.FromSeconds(8)) throw new IOException("Another program is using a file of the VR session, so it could not be removed. The recovery lease was kept: " + fileName, error);
+                if (!retried) Record(id, "Waiting for Windows to release " + Path.GetFileName(fileName) + ".");
                 retried = true;
                 Thread.Sleep(200);
             }
@@ -629,7 +637,8 @@ internal static partial class VrPlaySession
             if (File.Exists(restoreTemp) && FileHash(restoreTemp) != build.StockSha256) restoreTemp = prefix + ".restore-" + Guid.NewGuid().ToString("N") + ".tmp";
             if (!File.Exists(restoreTemp)) WriteNew(restoreTemp, File.ReadAllBytes(backup));
             if (FileHash(restoreTemp) != build.StockSha256) throw new IOException("The restore copy failed verification.");
-            File.Replace(restoreTemp, executable, null);
+            // The VR copy may still be in use: keep it under a name RemoveLeftovers deletes.
+            File.Replace(restoreTemp, executable, SetAsideFile(folder, id, build.VrSha256));
         }
         else if (current != build.StockSha256) // Stock: staging stopped before the swap, or recovery already restored it.
             throw new IOException("The installed game executable changed independently. The current file and backup were preserved.");
@@ -637,10 +646,10 @@ internal static partial class VrPlaySession
         if (info.Flow) RestoreFlow(folder, saved, prefix, id);
         if (info.Inputs is not null) RestoreInputs(folder, saved, prefix, id, info.Inputs);
         if (info.Graphics is not null) RestoreGraphics(saved, id, info.Graphics);
-        RemoveMatching(Path.Combine(folder, info.BridgeFile ?? BridgeName), info.BridgeHash!, id);
+        RemoveMatching(folder, Path.Combine(folder, info.BridgeFile ?? BridgeName), info.BridgeHash!, id);
         if (info.SessionHash is not null)
         {
-            RemoveMatching(Path.Combine(folder, SessionFile(id)), info.SessionHash, id);
+            RemoveMatching(folder, Path.Combine(folder, SessionFile(id)), info.SessionHash, id);
             RemoveStageTemp(prefix + ".xml.tmp", info.SessionHash, id);
         }
         RemoveStageTemp(prefix + ".exe.tmp", build.VrSha256, id);
@@ -653,6 +662,7 @@ internal static partial class VrPlaySession
         if (info.Flow) File.Delete(Path.Combine(saved, "original-flow.bin"));
         for (var i = 0; i < (info.Inputs?.Count ?? 0); ++i) File.Delete(InputBackup(saved, i));
         if (info.Graphics is not null) File.Delete(GraphicsBackup(saved));
+        RemoveLeftovers(folder);
         return true;
     }
 
@@ -702,7 +712,7 @@ internal static partial class VrPlaySession
             var current = File.Exists(target) ? FileHash(target) : null;
             if (current == entry.StagedHash)
             {
-                if (entry.OriginalHash is null) RemoveMatching(target, entry.StagedHash!, id);
+                if (entry.OriginalHash is null) RemoveMatching(folder, target, entry.StagedHash!, id);
                 else
                 {
                     var backup = InputBackup(saved, i);

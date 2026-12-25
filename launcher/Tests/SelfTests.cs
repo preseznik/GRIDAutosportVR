@@ -706,6 +706,7 @@ internal static class SelfTests
               lease.Contains("\"Build\":\"steam-modified\"") && lease.Contains("\"ExecutableHash\":\"" + hash + "\""), "staged beside the unchanged copy");
         Check(VrPlaySession.Recover(game) && GameBuilds.CachedHash(target) == hash &&
               Directory.EnumerateFiles(game).Select(Path.GetFileName).SequenceEqual([GameBuilds.Steam.Executable]), "restored");
+        LeftoverTests.Renderer(game, build!, (condition, detail) => Check(condition, detail));
         // Another link time is not a supported build at all.
         BitConverter.TryWriteBytes(exe.AsSpan(0x88), GameBuilds.Steam.PeTimestamp + 1);
         File.WriteAllBytes(target, exe);
@@ -891,6 +892,7 @@ internal static class SelfTests
         File.WriteAllText(lease, File.ReadAllText(lease).Replace(System.Text.Json.JsonEncodedText.Encode(GraphicsCatalog.ConfigPath + ".other").ToString(), System.Text.Json.JsonEncodedText.Encode(GraphicsCatalog.ConfigPath).ToString()));
         Check(VrPlaySession.Recover(game) && File.ReadAllBytes(GraphicsCatalog.ConfigPath).SequenceEqual(settings));
         DrivingControlsTests.Installed(real, game, bridge, (condition, detail) => Check(condition, detail));
+        LeftoverTests.Executable(game, bridge, (condition, detail) => Check(condition, detail));
         Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(game)))!, true);
     }
 

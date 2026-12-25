@@ -64,6 +64,18 @@ internal sealed partial class LauncherController
         }
         view.StateChanged();
         if (recovered) view.Notice = "Restored the game files from the interrupted VR session.";
+        _ = RemoveLeftoversAsync(GameFolder);
+    }
+
+    // Session files Windows still had in use when the game files were restored (VrPlaySession.Leftovers.cs):
+    // deleted as soon as they are released. Any left after half a minute go at the next start or session.
+    private async Task RemoveLeftoversAsync(string? folder)
+    {
+        for (var attempt = 0; attempt < 30 && !view.IsClosed; ++attempt)
+        {
+            if (await Task.Run(() => VrPlaySession.RemoveLeftovers(folder)) == 0) return;
+            await Task.Delay(TimeSpan.FromSeconds(1));
+        }
     }
 
     private void LoadCatalog()
