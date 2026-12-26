@@ -16,6 +16,10 @@
 // read as the game writes them (Map/Unmap, UpdateSubresource; the game records its draws on
 // deferred contexts, whose buffers cannot be read back), only for buffers seen bound to an
 // interior draw, per context.
+//
+// The immediate context's function table lies in the context itself, and the runtime writes it anew
+// when the whole device state is swapped (ID3DDeviceContextState). Steam's in-game overlay does that
+// around its drawing inside Present, so AutosportKeepCockpitLight puts the hooks back after each one.
 #include "bridge_api.h"
 #include <windows.h>
 #include <d3d11.h>
@@ -81,6 +85,20 @@ ID3D11Buffer* watchedBuffer(ID3D11Resource* resource) {
 }
 
 void hookContext(ID3D11DeviceContext* context);
+
+void* moduleOf(const void* address) {
+    MEMORY_BASIC_INFORMATION region{};
+    return VirtualQuery(address, &region, sizeof(region)) ? region.AllocationBase : nullptr;
+}
+
+// Takes one entry back if the runtime has rewritten it (the caller holds the lock). Its function can be
+// another one than before. An entry outside the runtime is someone else's hook that calls this one: it stays.
+template <typename Fn> bool takeBack(void** vtable, int slot, Fn hook, Fn& stock) {
+    if (vtable[slot] == reinterpret_cast<void*>(hook) || moduleOf(vtable[slot]) != moduleOf(vtable[0])) return false;
+    void* const runtime = swap(vtable, slot, reinterpret_cast<void*>(hook));
+    if (runtime) stock = reinterpret_cast<Fn>(runtime);
+    return runtime != nullptr;
+}
 
 bool copyMapped(std::vector<BYTE>& copy, const void* source) {
     __try { std::memcpy(copy.data(), source, copy.size()); return true; }
@@ -341,4 +359,25 @@ void AutosportConfigureCockpitLight(ID3D11Device* device) {
     context->Release();
     AutosportLog("Cockpit light: at night the cockpit interior keeps its night light, lifted (scale %.2f, fill %.2f)", nightScale, nightFill);
     if (byDay) AutosportLog("Cockpit light: by day the cockpit's shade is eased (scale %.2f, shift %.2f)", dayScale, dayShift);
+}
+
+void AutosportKeepCockpitLight(ID3D11DeviceContext* context) {
+    if (!context || !stockCreatePs) return;
+    void** vtable = *reinterpret_cast<void***>(context);
+    bool lost;
+    {
+        std::lock_guard<std::mutex> guard(lock);
+        auto found = tables.find(vtable);
+        if (found == tables.end()) return;
+        Table& t = found->second;
+        // The draw entries change all the time and setPs takes them back; the shader entry is the one that must not be lost.
+        lost = takeBack(vtable, 9, &setPs, t.setPs);
+        takeBack(vtable, 12, &drawIndexed, t.drawIndexed);
+        takeBack(vtable, 14, &map, t.map);
+        takeBack(vtable, 15, &unmap, t.unmap);
+        takeBack(vtable, 20, &drawIndexedInstanced, t.drawIndexedInstanced);
+        takeBack(vtable, 48, &update, t.update);
+    }
+    static bool logged;
+    if (lost && !logged) { logged = true; AutosportLog("Cockpit light: another program (such as Steam's overlay) reset the drawing functions; taken back after each frame"); }
 }

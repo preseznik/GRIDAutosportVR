@@ -464,7 +464,9 @@ HRESULT STDMETHODCALLTYPE watchedPresent(IDXGISwapChain* chain, UINT sync, UINT 
             AutosportLog("Game Presents continuing: %u in %llums nativeFrame=%llu", count, now - since, frame);
         showMenuPresent(chain);
     }
-    return stockPresent(chain, sync, flags);
+    const HRESULT hr = stockPresent(chain, sync, flags);
+    if (chain == config.chain) AutosportKeepCockpitLight(config.context);
+    return hr;
 }
 void watchPresent(IDXGISwapChain* chain) {
     if (stockPresent || !chain) return;

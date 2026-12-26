@@ -154,6 +154,8 @@ void AutosportConfigureCubeProbe(ID3D11Device* device, const wchar_t* sessionFol
 void AutosportCubeProbeFrame(ID3D11Device* device, ID3D11DeviceContext* context);
 // Cockpit light (cockpit_light.cpp): -gasvrnightcockpit=1 at night, =2 by day as well.
 void AutosportConfigureCockpitLight(ID3D11Device* device);
+// After every Present of the game's swap chain, on its thread: overlays drawing in it reset the hooks.
+void AutosportKeepCockpitLight(ID3D11DeviceContext* context);
 // Launcher force feedback (force_feedback.cpp): -gasvrffb=STRENGTH,WEIGHT,VIBRATION, from DllMain.
 void AutosportConfigureForceFeedback(const BYTE* image, const wchar_t* commandLine);
 // Practice / Race: the player's car gets the difficulty settings, -gasvrdifficulty's to start with (difficulty.cpp).
