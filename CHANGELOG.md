@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.21
+
+- **No more leftover copies of the game.** After most Launch VR sessions, a 16 MB copy of the game's program file (`GRIDAutosport_avx.exe~RF….TMP`) stayed in the game folder, because Windows was still using it when the launcher put the original back. The launcher now deletes these copies once Windows releases them, including those left by earlier versions. It only deletes files it has verified as its own.
+- **No more error when Windows is slow to release a VR file.** Sometimes Windows kept the VR renderer in use for more than 8 seconds after the game closed. The launcher then showed an error and finished cleaning up only at the next launch. It now restores the original files right away and deletes the VR file later.
+
 ## 0.2.20
 
 - **A new launcher.** The launcher has a new window, with the same settings, careers and driving controls as before. Every page and section is in a list on the left. A column on the right shows what your next VR launch will use (picture size, headset, graphics preset and career) and how your last VR session ran. A flag at the bottom shows the launcher's state: green for ready, yellow when something needs your attention, red after a failed launch and chequered after a finished session.
