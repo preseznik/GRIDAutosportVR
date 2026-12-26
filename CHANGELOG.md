@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.22
+
+- **The cockpit light works with Steam's overlay again.** Since the Steam update of 20 December, Steam's in-game overlay switched off the mod's **Cockpit light**, whatever you had chosen in Graphics → VR rendering. Parts of the cockpit in shade, in tunnels and in night races turned pure black again. The light now stays on with the overlay running, in the Steam and 2014 versions. Not yet checked in a headset.
+
 ## 0.2.21
 
 - **No more leftover copies of the game.** After most Launch VR sessions, a 16 MB copy of the game's program file (`GRIDAutosport_avx.exe~RF….TMP`) stayed in the game folder, because Windows was still using it when the launcher put the original back. The launcher now deletes these copies once Windows releases them, including those left by earlier versions. It only deletes files it has verified as its own.
