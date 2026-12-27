@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.23
+
+- **Possible fix for launch crashes with Meta's VR runtime.** With a Quest on Quest Link and Meta's own OpenXR runtime, the game could crash at launch, while SteamVR worked. The mod now starts VR in a different order on Meta's runtime, and so does **Show eye markers**. The session log also shows whether a crash happens while the VR session is being opened. Not yet confirmed on a real headset. If it still crashes, use SteamVR and report it with the session log.
+
 ## 0.2.22
 
 - **The cockpit light works with Steam's overlay again.** Since the Steam update of 20 December, Steam's in-game overlay switched off the mod's **Cockpit light**, whatever you had chosen in Graphics → VR rendering. Parts of the cockpit in shade, in tunnels and in night races turned pure black again. The light now stays on with the overlay running, in the Steam and 2014 versions. Not yet checked in a headset.
