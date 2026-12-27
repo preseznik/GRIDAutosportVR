@@ -54,6 +54,7 @@ struct Probe {
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11DeviceContext> context;
     bool clean = true;
+    bool deferViews = false;
 
     void destroyed(XrResult result, const char* name) {
         std::printf("destroy_%s=%d\n", name, result);
@@ -74,7 +75,21 @@ struct Probe {
     }
     ~Probe() { close(); }
 
-    bool discover() {
+    void readViews() {
+        uint32_t count{};
+        check(xrEnumerateViewConfigurationViews(instance, system, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,
+                                                 0, &count, nullptr), "count_stereo_views");
+        if (count != sizes.size()) throw std::runtime_error("expected two primary stereo views");
+        sizes.fill({XR_TYPE_VIEW_CONFIGURATION_VIEW});
+        check(xrEnumerateViewConfigurationViews(instance, system, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,
+                                                 UINT(sizes.size()), &count, sizes.data()), "read_stereo_views");
+        for (unsigned i = 0; i < sizes.size(); ++i) {
+            std::printf("eye%u=%ux%u recommended_samples=%u\n", i, sizes[i].recommendedImageRectWidth,
+                        sizes[i].recommendedImageRectHeight, sizes[i].recommendedSwapchainSampleCount);
+        }
+    }
+
+    bool discover(bool testSession) {
         uint32_t count{};
         check(xrEnumerateInstanceExtensionProperties(nullptr, 0, &count, nullptr), "count_extensions");
         std::vector<XrExtensionProperties> extensions(count, {XR_TYPE_EXTENSION_PROPERTIES});
@@ -108,16 +123,9 @@ struct Probe {
         check(xrGetSystemProperties(instance, system, &properties), "xrGetSystemProperties");
         std::printf("headset=%s position_tracking=%u orientation_tracking=%u\n", properties.systemName,
                     properties.trackingProperties.positionTracking, properties.trackingProperties.orientationTracking);
-        check(xrEnumerateViewConfigurationViews(instance, system, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,
-                                                 0, &count, nullptr), "count_stereo_views");
-        if (count != sizes.size()) throw std::runtime_error("expected two primary stereo views");
-        sizes.fill({XR_TYPE_VIEW_CONFIGURATION_VIEW});
-        check(xrEnumerateViewConfigurationViews(instance, system, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,
-                                                 UINT(sizes.size()), &count, sizes.data()), "read_stereo_views");
-        for (unsigned i = 0; i < sizes.size(); ++i) {
-            std::printf("eye%u=%ux%u recommended_samples=%u\n", i, sizes[i].recommendedImageRectWidth,
-                        sizes[i].recommendedImageRectHeight, sizes[i].recommendedSwapchainSampleCount);
-        }
+        // Match the game's Meta startup in Show eye markers. A query never opens a session.
+        deferViews = testSession && !strcmp(runtime.runtimeName, "Oculus");
+        if (!deferViews) readViews();
         PFN_xrGetD3D11GraphicsRequirementsKHR getRequirements{};
         check(xrGetInstanceProcAddr(instance, "xrGetD3D11GraphicsRequirementsKHR",
                                     reinterpret_cast<PFN_xrVoidFunction*>(&getRequirements)), "lookup_d3d_requirements");
@@ -162,7 +170,11 @@ void Probe::openSession() {
     binding.device = device.Get();
     XrSessionCreateInfo create{XR_TYPE_SESSION_CREATE_INFO, &binding};
     create.systemId = system;
-    check(xrCreateSession(instance, &create, &session), "xrCreateSession");
+    std::printf("xrCreateSession begin thread=%lu\n", GetCurrentThreadId());
+    const auto result = xrCreateSession(instance, &create, &session);
+    std::printf("xrCreateSession returned %d\n", result);
+    check(result, "xrCreateSession");
+    if (deferViews) readViews();
     XrReferenceSpaceCreateInfo ref{XR_TYPE_REFERENCE_SPACE_CREATE_INFO};
     ref.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
     ref.poseInReferenceSpace.orientation.w = 1.f;
@@ -397,7 +409,7 @@ int wmain(int argc, wchar_t** argv) {
     int code = 1;
     try {
         Probe probe;
-        if (!probe.discover()) code = 2;
+        if (!probe.discover(session)) code = 2;
         else if (!session || probe.runSession(seconds)) code = 0;
         probe.close();
         if (!probe.clean) code = 1;

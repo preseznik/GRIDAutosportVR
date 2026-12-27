@@ -384,6 +384,19 @@ bool finishPendingClose() noexcept {
     return true;
 }
 
+void checkStereo(XrInstance instance, XrSystemId system) {
+    uint32_t n{};
+    checked(xrEnumerateViewConfigurationViews(instance, system, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,
+                                                0, &n, nullptr), "enumerate_stereo_views");
+    require(n == 2, "expected_two_runtime_eyes");
+    checked(xrEnumerateEnvironmentBlendModes(instance, system, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,
+                                               0, &n, nullptr), "count_blend_modes");
+    std::vector<XrEnvironmentBlendMode> modes(n);
+    checked(xrEnumerateEnvironmentBlendModes(instance, system, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,
+                                               n, &n, modes.data()), "read_blend_modes");
+    require(std::find(modes.begin(), modes.end(), XR_ENVIRONMENT_BLEND_MODE_OPAQUE) != modes.end(), "opaque_mode_missing");
+}
+
 void Bridge::initXR() {
     const char* enabled = XR_KHR_D3D11_ENABLE_EXTENSION_NAME;
     XrInstanceCreateInfo info{XR_TYPE_INSTANCE_CREATE_INFO};
@@ -480,16 +493,10 @@ void Bridge::initXR() {
     systemInfo.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
     XrSystemId system{};
     checked(xrGetSystem(instance, &systemInfo, &system), "xrGetSystem");
-    uint32_t n{};
-    checked(xrEnumerateViewConfigurationViews(instance, system, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,
-                                                0, &n, nullptr), "enumerate_stereo_views");
-    require(n == 2, "expected_two_runtime_eyes");
-    checked(xrEnumerateEnvironmentBlendModes(instance, system, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,
-                                               0, &n, nullptr), "count_blend_modes");
-    std::vector<XrEnvironmentBlendMode> modes(n);
-    checked(xrEnumerateEnvironmentBlendModes(instance, system, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,
-                                               n, &n, modes.data()), "read_blend_modes");
-    require(std::find(modes.begin(), modes.end(), XR_ENVIRONMENT_BLEND_MODE_OPAQUE) != modes.end(), "opaque_mode_missing");
+    // Issue #4: on Meta, follow DiRT2VR and DiRT3VR's session-first order.
+    // Use the active runtime, since a Quest can also be running through SteamVR.
+    const bool oculus = !strcmp(properties.runtimeName, "Oculus");
+    if (!oculus) checkStereo(instance, system);
     PFN_xrGetD3D11GraphicsRequirementsKHR get{};
     checked(xrGetInstanceProcAddr(instance, "xrGetD3D11GraphicsRequirementsKHR",
                                   reinterpret_cast<PFN_xrVoidFunction*>(&get)), "get_requirements_proc");
@@ -509,13 +516,18 @@ void Bridge::initXR() {
     binding.device = device.Get();
     XrSessionCreateInfo sessionInfo{XR_TYPE_SESSION_CREATE_INFO, &binding};
     sessionInfo.systemId = system;
-    checked(xrCreateSession(instance, &sessionInfo, &session), "xrCreateSession");
+    AutosportLog("xrCreateSession begin runtime=%s thread=%lu", properties.runtimeName, GetCurrentThreadId());
+    const auto result = xrCreateSession(instance, &sessionInfo, &session);
+    AutosportLog("xrCreateSession returned %d", result);
+    checked(result, "xrCreateSession");
+    if (oculus) checkStereo(instance, system);
     XrReferenceSpaceCreateInfo spaceInfo{XR_TYPE_REFERENCE_SPACE_CREATE_INFO};
     spaceInfo.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
     spaceInfo.poseInReferenceSpace.orientation.w = 1;
     checked(xrCreateReferenceSpace(session, &spaceInfo, &local), "create_local_space");
     spaceInfo.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_VIEW;
     checked(xrCreateReferenceSpace(session, &spaceInfo, &headSpace), "create_view_space");
+    uint32_t n{};
     checked(xrEnumerateSwapchainFormats(session, 0, &n, nullptr), "count_eye_formats");
     require(n > 0 && n < 1024, "invalid_eye_format_count");
     formats.resize(n);
