@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.24
+
+- **Steady car reflections with the HUD off.** With the HUD turned off in the launcher, the sky kept disappearing from the car's reflections during a race, so windows and paint turned dark and bright as you drove. The reflections now keep the sky, in the Steam and 2014 versions. Not yet checked in a headset.
+
 ## 0.2.22
 
 - **The cockpit light works with Steam's overlay again.** Since the Steam update of 20 December, Steam's in-game overlay switched off the mod's **Cockpit light**, whatever you had chosen in Graphics → VR rendering. Parts of the cockpit in shade, in tunnels and in night races turned pure black again. The light now stays on with the overlay running, in the Steam and 2014 versions. Not yet checked in a headset.
