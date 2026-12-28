@@ -10,6 +10,7 @@ using DrawFrontend = void (__cdecl*)(void*, void*, void*, unsigned int, unsigned
 MakeVisibility makeVisibility;
 DrawFrontend drawFrontend;
 const void* frontendPass1; // return address of the FE manager's first non-HUD pass (SiteFrontend1)
+thread_local bool passOutOfView; // that pass is being drawn now, for its side effect only
 
 // These two per-slate calls bracket actual native visibility requests. The FE may issue
 // its draw on another thread. Begin/Finish and the capture state belong to the native
@@ -34,6 +35,8 @@ void AutosportBindLoadingOverlay(const void* module) {
     drawFrontend = reinterpret_cast<DrawFrontend>(base + AutosportGameBuild()->drawFrontend);
     frontendPass1 = base + AutosportGameBuild()->sites[SiteFrontend1].call + 5;
 }
+
+bool AutosportFrontendOutOfView() { return passOutOfView; }
 
 void* __fastcall AutosportSlateVisibility(void* message, void*, unsigned int visible) {
     // Only the show/hide constructors that carry the interned "pre_race_slate" target.
@@ -63,16 +66,22 @@ void __cdecl AutosportDrawFrontendOverlay(void* renderer, void* root, void* came
     // of those passes still draws the loading screen's lower panel, a dark band with its grey progress
     // bar, laid out for half the game's window per eye. With an 800x600 window it falls below the eye
     // image; with a 16:9 one it covers the bottom fifth of the view (3840x2160: eye rows 80-100% on
-    // xr-sim, 22 Nov), and skipping this pass removed only that. So it is skipped there; the HUD
-    // (0x1B7AEB) and the other passes still draw, and loading, intro shots and the pause menu keep it.
+    // xr-sim, 22 Nov), and leaving this pass out removed only that. It has to be drawn all the same: with
+    // the HUD off too, the sky then went missing from the car's reflections (user report, 28 Dec; xr-sim:
+    // 99.9% of the frames without this pass, 0.1% with it). So updateUiCamera moves it out of the picture;
+    // the HUD (0x1B7AEB) and the other passes draw in place, and so does this one while loading, in intro
+    // shots and in the pause menu.
     // So does a replay, whose controls it draws (cutReplayMenu removes the band there). Only then:
     // Normal play's main menus are a scene too (they follow a StateLoading), and this pass draws them;
-    // 0.2.3 skipped it there and the menus vanished.
+    // 0.2.3 left it out there and the menus vanished.
     // A video over the scene keeps every pass.
     if (_ReturnAddress() == frontendPass1 && !AutosportSceneVideo() && !AutosportIntroVideo() &&
         AutosportCarCameraLive() && !AutosportReplayShown()) {
         static LONG logged;
-        if (InterlockedCompareExchange(&logged, 1, 0) == 0) AutosportLog("Race: loading panel FE pass skipped");
+        if (InterlockedCompareExchange(&logged, 1, 0) == 0) AutosportLog("Race: loading panel FE pass drawn out of view");
+        passOutOfView = true;
+        drawFrontend(renderer, root, camera, flags, mask);
+        passOutOfView = false;
         return;
     }
     const Sample current = sample.load();

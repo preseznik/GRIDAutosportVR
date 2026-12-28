@@ -254,6 +254,14 @@ void __fastcall updateUiCamera(void* camera, const void* drawCaller, const BYTE*
             AutosportLog("Native FE scene draw callerRVA=%X frame=%llu", unsigned(static_cast<const BYTE*>(drawCaller)-gameImage-5), frame);
         }
     }
+    // The loading panel in a race (AutosportDrawFrontendOverlay), in stereo and on the flat screen: every
+    // point to the right of the picture. Only in the stereo pass, where the native draw restores the matrix.
+    if (AutosportFrontendOutOfView() && *reinterpret_cast<const DWORD*>(renderer + 0x52e8) && renderer[0x52f1]) {
+        auto& m = *reinterpret_cast<Matrix*>(static_cast<BYTE*>(camera) + 0x110);
+        for (int r = 0; r < 4; ++r) m.m[r][0] = 3.f * m.m[r][3];
+        stockCameraUpdate(camera);
+        return;
+    }
     if (drawCaller == osdLayoutReturn && !AutosportFlatScreen() && !AutosportHudFollowsView()) {
         auto* bytes = static_cast<BYTE*>(camera);
         // The native draw saves/restores the projection only in this stereo pass.
